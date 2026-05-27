@@ -9,6 +9,8 @@ const {
 
 const userSelections = new Map();
 
+const CHANNEL_ID = 1508401181880483922;
+
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
@@ -19,8 +21,51 @@ const client = new Client({
 
 
 // Bot起動
-client.once("ready", () => {
+client.once("ready", async () => {
   console.log("Bot起動！");
+
+  const channel = await client.channels.fetch(CHANNEL_ID);
+
+  if (!channel) return;
+
+  const menu1 = new StringSelectMenuBuilder()
+    .setCustomId("digit1")
+    .setPlaceholder("3桁目を選択")
+    .addOptions(
+      [...Array(10).keys()].map(n => ({
+        label: `${n}`,
+        value: `${n}`
+      }))
+    );
+
+  const menu2 = new StringSelectMenuBuilder()
+    .setCustomId("digit2")
+    .setPlaceholder("2桁目を選択")
+    .addOptions(
+      [...Array(10).keys()].map(n => ({
+        label: `${n}`,
+        value: `${n}`
+      }))
+    );
+
+  const menu3 = new StringSelectMenuBuilder()
+    .setCustomId("digit3")
+    .setPlaceholder("1桁目を選択")
+    .addOptions(
+      [...Array(10).keys()].map(n => ({
+        label: `${n}`,
+        value: `${n}`
+      }))
+    );
+
+  const row1 = new ActionRowBuilder().addComponents(menu1);
+  const row2 = new ActionRowBuilder().addComponents(menu2);
+  const row3 = new ActionRowBuilder().addComponents(menu3);
+
+  await channel.send({
+    content: "回生番号を選択してください",
+    components: [row1, row2, row3]
+  });
 });
 
 
@@ -30,66 +75,6 @@ client.on("messageCreate", message => {
 
   if (message.content === "!ping") {
     message.reply("Pong!");
-  }
-
-  // !menu
-  if (message.content === "!menu") {
-    const menu1 = new StringSelectMenuBuilder()
-      .setCustomId("digit1")
-      .setPlaceholder("3桁目を選択")
-      .addOptions(
-        { label: "0", value: "0" },
-        { label: "1", value: "1" },
-        { label: "2", value: "2" },
-        { label: "3", value: "3" },
-        { label: "4", value: "4" },
-        { label: "5", value: "5" },
-        { label: "6", value: "6" },
-        { label: "7", value: "7" },
-        { label: "8", value: "8" },
-        { label: "9", value: "9" }
-      );
-
-    const menu2 = new StringSelectMenuBuilder()
-      .setCustomId("digit2")
-      .setPlaceholder("2桁目を選択")
-      .addOptions(
-        { label: "0", value: "0" },
-        { label: "1", value: "1" },
-        { label: "2", value: "2" },
-        { label: "3", value: "3" },
-        { label: "4", value: "4" },
-        { label: "5", value: "5" },
-        { label: "6", value: "6" },
-        { label: "7", value: "7" },
-        { label: "8", value: "8" },
-        { label: "9", value: "9" }
-      );
-
-    const menu3 = new StringSelectMenuBuilder()
-      .setCustomId("digit3")
-      .setPlaceholder("1桁目を選択")
-      .addOptions(
-        { label: "0", value: "0" },
-        { label: "1", value: "1" },
-        { label: "2", value: "2" },
-        { label: "3", value: "3" },
-        { label: "4", value: "4" },
-        { label: "5", value: "5" },
-        { label: "6", value: "6" },
-        { label: "7", value: "7" },
-        { label: "8", value: "8" },
-        { label: "9", value: "9" }
-      );
-
-    const row1 = new ActionRowBuilder().addComponents(menu1);
-    const row2 = new ActionRowBuilder().addComponents(menu2);
-    const row3 = new ActionRowBuilder().addComponents(menu3);
-
-    message.reply({
-      content: "番号を選んでください",
-      components: [row1, row2, row3]
-    });
   }
 });
 
