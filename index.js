@@ -136,19 +136,27 @@ client.on("messageCreate", message => {
 
 // プルダウン選択
 client.on("interactionCreate", async interaction => {
-  if (!interaction.isStringSelectMenu()) return;
 
-  const userId = interaction.user.id;
+  // =====================
+  // Select Menu
+  // =====================
+  if (interaction.isStringSelectMenu()) {
 
-  let selections = userSelections.get(userId) || {};
+    const userId = interaction.user.id;
 
-  selections[interaction.customId] =
-    interaction.values[0];
+    let selections = userSelections.get(userId) || {};
 
-  userSelections.set(userId, selections);
+    selections[interaction.customId] =
+      interaction.values[0];
 
-  await interaction.deferUpdate();
+    userSelections.set(userId, selections);
 
+    await interaction.deferUpdate();
+  }
+
+  // =====================
+  // 決定ボタン
+  // =====================
   if (interaction.isButton()) {
 
     if (interaction.customId !== "confirm") return;
@@ -156,7 +164,7 @@ client.on("interactionCreate", async interaction => {
     const userId = interaction.user.id;
 
     const selections =
-    userSelections.get(userId);
+      userSelections.get(userId);
 
     if (!selections) {
       await interaction.reply({
