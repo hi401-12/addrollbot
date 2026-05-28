@@ -14,7 +14,7 @@ const userSelections = new Map();
 
 const CHANNEL_ID = "1508401181880483922";
 
-const MESSAGE_ID = "1509525814440366150";
+const MESSAGE_ID = "1509537499205206166";
 
 const client = new Client({
   intents: [
@@ -140,57 +140,71 @@ client.on("interactionCreate", async interaction => {
 
   const userId = interaction.user.id;
 
-  let selections = userSelections.get(userId) || [];
-  selections.push(interaction.values[0]);
+  let selections = userSelections.get(userId) || {};
+
+  selections[interaction.customId] =
+    interaction.values[0];
 
   userSelections.set(userId, selections);
 
-  // 3つ揃うまでは無言
-  if (selections.length < 3) {
-    await interaction.deferUpdate();
-    return;
-  }
+  await interaction.deferUpdate();
 
-  const number = selections.join("");
-  const roleName = `${number}回生`;
-  
-  const member = interaction.member;
-  
-  // =====================
-  // 既存の「○○回生」ロールを外す
-  // =====================
-  const oldRoles = member.roles.cache.filter(role =>
-    /^\d+回生$/.test(role.name)
-  );
+  if (interaction.isButton()) {
 
-  for (const [, role] of oldRoles) {
-    await member.roles.remove(role);
-  }
+    if (interaction.customId !== "confirm") return;
 
-  // =====================
-  // 新しいロール取得 or 作成
-  // =====================
-  let role = interaction.guild.roles.cache.find(
-    r => r.name === roleName
-  );
+    const userId = interaction.user.id;
 
-  if (!role) {
-    role = await interaction.guild.roles.create({
-      name: roleName
+    const selections =
+    userSelections.get(userId);
+
+    if (!selections) {
+      await interaction.reply({
+        content: "先に数字を選択してください",
+        ephemeral: true
+      });
+
+      return;
+    }
+
+    const number =
+      (selections.digit1 || "0") +
+      (selections.digit2 || "0") +
+      (selections.digit3 || "0");
+
+    const roleName = `${number}回生`;
+
+    const member = interaction.member;
+
+    // 古い回生ロール削除
+    const oldRoles = member.roles.cache.filter(role =>
+      /^\d+回生$/.test(role.name)
+    );
+
+    for (const [, role] of oldRoles) {
+      await member.roles.remove(role);
+    }
+
+    // ロール取得 or 作成
+    let role = interaction.guild.roles.cache.find(
+      r => r.name === roleName
+    );
+
+    if (!role) {
+      role = await interaction.guild.roles.create({
+        name: roleName
+      });
+    }
+
+    await member.roles.add(role);
+
+    await interaction.reply({
+      content: `${roleName} を付与しました`,
+      ephemeral: true
     });
+
+    userSelections.delete(userId);
   }
-
-  // =====================
-  // 新ロール付与
-  // =====================
-  await member.roles.add(role);
-
-  await interaction.reply({
-    content: `${roleName} を付与しました（以前の回生ロールは削除）`,
-    ephemeral: true
-  });
-
-  userSelections.delete(userId);
 });
 
 client.login(process.env.TOKEN);
