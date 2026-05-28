@@ -174,6 +174,18 @@ client.on("interactionCreate", async interaction => {
 
       return;
     }
+    if (
+      selections.digit1 === undefined ||
+      selections.digit2 === undefined ||
+      selections.digit3 === undefined
+    ) {
+      await interaction.reply({
+        content: "3つすべての数字を選択してください",
+        ephemeral: true
+      });
+
+      return;
+    }
 
     const number =
       (selections.digit1 || "0") +
