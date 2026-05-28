@@ -24,74 +24,79 @@ const client = new Client({
 
 // Bot起動
 client.once("ready", async () => {
-  console.log("Bot起動！");
+  try {
+    console.log("Bot起動！");
 
-  const channel = await client.channels.fetch(CHANNEL_ID);
+    const channel = await client.channels.fetch(CHANNEL_ID);
 
-  if (!channel) return;
+    if (!channel) return;
 
-  const menu1 = new StringSelectMenuBuilder()
-    .setCustomId("digit1")
-    .setPlaceholder("3桁目を選択")
-    .addOptions(
-      [...Array(10).keys()].map(n => ({
-        label: `${n}`,
-        value: `${n}`
-      }))
-    );
+    const menu1 = new StringSelectMenuBuilder()
+      .setCustomId("digit1")
+      .setPlaceholder("3桁目を選択")
+      .addOptions(
+        [...Array(10).keys()].map(n => ({
+          label: `${n}`,
+          value: `${n}`
+        }))
+      );
 
-  const menu2 = new StringSelectMenuBuilder()
-    .setCustomId("digit2")
-    .setPlaceholder("2桁目を選択")
-    .addOptions(
-      [...Array(10).keys()].map(n => ({
-        label: `${n}`,
-        value: `${n}`
-      }))
-    );
+    const menu2 = new StringSelectMenuBuilder()
+      .setCustomId("digit2")
+      .setPlaceholder("2桁目を選択")
+      .addOptions(
+        [...Array(10).keys()].map(n => ({
+          label: `${n}`,
+          value: `${n}`
+        }))
+      );
 
-  const menu3 = new StringSelectMenuBuilder()
-    .setCustomId("digit3")
-    .setPlaceholder("1桁目を選択")
-    .addOptions(
-      [...Array(10).keys()].map(n => ({
-        label: `${n}`,
-        value: `${n}`
-      }))
-    );
+    const menu3 = new StringSelectMenuBuilder()
+      .setCustomId("digit3")
+      .setPlaceholder("1桁目を選択")
+      .addOptions(
+        [...Array(10).keys()].map(n => ({
+          label: `${n}`,
+          value: `${n}`
+        }))
+      );
 
-  const row1 = new ActionRowBuilder().addComponents(menu1);
-  const row2 = new ActionRowBuilder().addComponents(menu2);
-  const row3 = new ActionRowBuilder().addComponents(menu3);
+    const row1 = new ActionRowBuilder().addComponents(menu1);
+    const row2 = new ActionRowBuilder().addComponents(menu2);
+    const row3 = new ActionRowBuilder().addComponents(menu3);
 
-  let message;
+    let message;
 
-  if (MESSAGE_ID) {
-    try {
-      message = await channel.messages.fetch(MESSAGE_ID);
+    if (MESSAGE_ID) {
+      try {
+        message = await channel.messages.fetch(MESSAGE_ID);
 
-      await message.edit({
-        content: "回生番号を選択してください",
-        components: [row1, row2, row3]
-      });
+        await message.edit({
+          content: "回生番号を選択してください",
+          components: [row1, row2, row3]
+        });
 
-      console.log("既存メニュー更新");
-    } catch {
+        console.log("既存メニュー更新");
+      } catch {
+        message = await channel.send({
+          content: "回生番号を選択してください",
+          components: [row1, row2, row3]
+        });
+
+        console.log("新規メニュー作成");
+        console.log("MESSAGE ID:", message.id);
+      }
+    } else {
       message = await channel.send({
         content: "回生番号を選択してください",
         components: [row1, row2, row3]
       });
 
-      console.log("新規メニュー作成");
       console.log("MESSAGE ID:", message.id);
     }
-  } else {
-    message = await channel.send({
-      content: "回生番号を選択してください",
-      components: [row1, row2, row3]
-    });
 
-    console.log("MESSAGE ID:", message.id);
+  } catch (error) {
+    console.error(error);
   }
 });
 
