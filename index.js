@@ -4,7 +4,8 @@ const {
   Client,
   GatewayIntentBits,
   ActionRowBuilder,
-  StringSelectMenuBuilder
+  StringSelectMenuBuilder,
+  EmbedBuilder
 } = require("discord.js");
 
 const userSelections = new Map();
@@ -71,15 +72,26 @@ client.once("ready", async () => {
       try {
         message = await channel.messages.fetch(MESSAGE_ID);
 
+        const embed = new EmbedBuilder()
+          .setTitle("🎓 回生ロール選択")
+          .setDescription(
+            "自分の学年を選択してください。\n\n" +
+            "例：132回生 → 1 / 3 / 2 を選択"
+          )
+          .setColor("#5865F2")
+          .setFooter({
+          text: "学校サーバー"
+          });
+
         await message.edit({
-          content: "回生番号を選択してください",
+          embeds: [embed],
           components: [row1, row2, row3]
         });
 
         console.log("既存メニュー更新");
       } catch {
         message = await channel.send({
-          content: "回生番号を選択してください",
+          embeds: [embed],
           components: [row1, row2, row3]
         });
 
@@ -87,8 +99,20 @@ client.once("ready", async () => {
         console.log("MESSAGE ID:", message.id);
       }
     } else {
+
+      const embed = new EmbedBuilder()
+          .setTitle("🎓 回生ロール選択")
+          .setDescription(
+            "自分の学年を選択してください。\n\n" +
+            "例：132回生 → 1 / 3 / 2 を選択"
+          )
+          .setColor("#5865F2")
+          .setFooter({
+          text: "学校サーバー"
+          });
+
       message = await channel.send({
-        content: "回生番号を選択してください",
+        embeds: [embed],
         components: [row1, row2, row3]
       });
 
