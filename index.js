@@ -77,14 +77,14 @@ client.once("ready", async () => {
       .addComponents(confirmButton);
 
     const embed = new EmbedBuilder()
-          .setTitle("🎓 回生ロール選択")
+          .setTitle("🪪 ロール付与")
           .setDescription(
             "自分の学年を選択してください。\n\n" +
             "例：132回生 → 1 / 3 / 2 を選択"
           )
           .setColor("#5865F2")
           .setFooter({
-          text: "学校サーバー"
+          text: "PC Programing Club Official Server"
           });
 
     let message;
