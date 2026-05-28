@@ -180,7 +180,7 @@ client.on("interactionCreate", async interaction => {
       selections.digit3 === undefined
     ) {
       await interaction.reply({
-        content: "3つすべての数字を選択してください",
+        content: "3つすべての数字を再選択してください",
         ephemeral: true
       });
 
