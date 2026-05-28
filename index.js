@@ -5,7 +5,9 @@ const {
   GatewayIntentBits,
   ActionRowBuilder,
   StringSelectMenuBuilder,
-  EmbedBuilder
+  EmbedBuilder,
+  ButtonBuilder,
+  ButtonStyle
 } = require("discord.js");
 
 const userSelections = new Map();
@@ -66,6 +68,14 @@ client.once("ready", async () => {
     const row2 = new ActionRowBuilder().addComponents(menu2);
     const row3 = new ActionRowBuilder().addComponents(menu3);
 
+    const confirmButton = new ButtonBuilder()
+      .setCustomId("confirm")
+      .setLabel("✅ 決定")
+      .setStyle(ButtonStyle.Success);
+
+    const row4 = new ActionRowBuilder()
+      .addComponents(confirmButton);
+
     const embed = new EmbedBuilder()
           .setTitle("🎓 回生ロール選択")
           .setDescription(
@@ -85,14 +95,14 @@ client.once("ready", async () => {
 
         await message.edit({
           embeds: [embed],
-          components: [row1, row2, row3]
+          components: [row1, row2, row3,row4]
         });
 
         console.log("既存メニュー更新");
       } catch {
         message = await channel.send({
           embeds: [embed],
-          components: [row1, row2, row3]
+          components: [row1, row2, row3,row4]
         });
 
         console.log("新規メニュー作成");
@@ -102,7 +112,7 @@ client.once("ready", async () => {
 
       message = await channel.send({
         embeds: [embed],
-        components: [row1, row2, row3]
+        components: [row1, row2, row3,row4]
       });
 
       console.log("MESSAGE ID:", message.id);
