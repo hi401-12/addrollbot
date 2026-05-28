@@ -11,7 +11,7 @@ const userSelections = new Map();
 
 const CHANNEL_ID = "1508401181880483922";
 
-const MESSAGE_ID = "";
+const MESSAGE_ID = "1509525814440366150";
 
 const client = new Client({
   intents: [
