@@ -66,13 +66,7 @@ client.once("ready", async () => {
     const row2 = new ActionRowBuilder().addComponents(menu2);
     const row3 = new ActionRowBuilder().addComponents(menu3);
 
-    let message;
-
-    if (MESSAGE_ID) {
-      try {
-        message = await channel.messages.fetch(MESSAGE_ID);
-
-        const embed = new EmbedBuilder()
+    const embed = new EmbedBuilder()
           .setTitle("🎓 回生ロール選択")
           .setDescription(
             "自分の学年を選択してください。\n\n" +
@@ -82,6 +76,12 @@ client.once("ready", async () => {
           .setFooter({
           text: "学校サーバー"
           });
+
+    let message;
+
+    if (MESSAGE_ID) {
+      try {
+        message = await channel.messages.fetch(MESSAGE_ID);
 
         await message.edit({
           embeds: [embed],
@@ -99,17 +99,6 @@ client.once("ready", async () => {
         console.log("MESSAGE ID:", message.id);
       }
     } else {
-
-      const embed = new EmbedBuilder()
-          .setTitle("🎓 回生ロール選択")
-          .setDescription(
-            "自分の学年を選択してください。\n\n" +
-            "例：132回生 → 1 / 3 / 2 を選択"
-          )
-          .setColor("#5865F2")
-          .setFooter({
-          text: "学校サーバー"
-          });
 
       message = await channel.send({
         embeds: [embed],
