@@ -9,7 +9,9 @@ const {
 
 const userSelections = new Map();
 
-const CHANNEL_ID = 1508401181880483922;
+const CHANNEL_ID = "1508401181880483922";
+
+const MESSAGE_ID = "";
 
 const client = new Client({
   intents: [
@@ -62,10 +64,35 @@ client.once("ready", async () => {
   const row2 = new ActionRowBuilder().addComponents(menu2);
   const row3 = new ActionRowBuilder().addComponents(menu3);
 
-  await channel.send({
-    content: "回生番号を選択してください",
-    components: [row1, row2, row3]
-  });
+  let message;
+
+  if (MESSAGE_ID) {
+    try {
+      message = await channel.messages.fetch(MESSAGE_ID);
+
+      await message.edit({
+        content: "回生番号を選択してください",
+        components: [row1, row2, row3]
+      });
+
+      console.log("既存メニュー更新");
+    } catch {
+      message = await channel.send({
+        content: "回生番号を選択してください",
+        components: [row1, row2, row3]
+      });
+
+      console.log("新規メニュー作成");
+      console.log("MESSAGE ID:", message.id);
+    }
+  } else {
+    message = await channel.send({
+      content: "回生番号を選択してください",
+      components: [row1, row2, row3]
+    });
+
+    console.log("MESSAGE ID:", message.id);
+  }
 });
 
 
