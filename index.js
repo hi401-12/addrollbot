@@ -227,6 +227,12 @@ client.on("interactionCreate", async interaction => {
     });
 
     userSelections.delete(userId);
+
+    const confirmButton = new ButtonBuilder()
+      .setCustomId("confirm")
+      .setLabel("✅ 決定")
+      .setStyle(ButtonStyle.Success);
+
     const newMenu1 = new StringSelectMenuBuilder()
       .setCustomId("digit1")
       .setPlaceholder("3桁目を選択")
