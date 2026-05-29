@@ -136,6 +136,7 @@ client.on("messageCreate", message => {
 
 // プルダウン選択
 client.on("interactionCreate", async interaction => {
+  try{
 
   // =====================
   // Select Menu
@@ -225,6 +226,17 @@ client.on("interactionCreate", async interaction => {
 
     userSelections.delete(userId);
   }
+  } catch(error) {
+    console.error(error);
+  }
 });
 
 client.login(process.env.TOKEN);
+
+process.on("unhandledRejection", error => {
+  console.error("未処理Rejection:", error);
+});
+
+process.on("uncaughtException", error => {
+  console.error("未処理Exception:", error);
+});
