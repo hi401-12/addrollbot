@@ -225,7 +225,54 @@ client.on("interactionCreate", async interaction => {
     });
 
     userSelections.delete(userId);
+    const newMenu1 = new StringSelectMenuBuilder()
+      .setCustomId("digit1")
+      .setPlaceholder("3桁目を選択")
+      .addOptions(
+        [...Array(10).keys()].map(n => ({
+          label: `${n}`,
+          value: `${n}`
+        }))
+      );
+
+    const newMenu2 = new StringSelectMenuBuilder()
+      .setCustomId("digit2")
+      .setPlaceholder("2桁目を選択")
+      .addOptions(
+        [...Array(10).keys()].map(n => ({
+          label: `${n}`,
+          value: `${n}`
+        }))
+      );
+
+    const newMenu3 = new StringSelectMenuBuilder()
+      .setCustomId("digit3")
+      .setPlaceholder("1桁目を選択")
+      .addOptions(
+        [...Array(10).keys()].map(n => ({
+          label: `${n}`,
+          value: `${n}`
+        }))
+      );
+
+    const newRow1 =
+      new ActionRowBuilder().addComponents(newMenu1);
+
+    const newRow2 =
+      new ActionRowBuilder().addComponents(newMenu2);
+
+    const newRow3 =
+      new ActionRowBuilder().addComponents(newMenu3);
+
+    const newRow4 =
+      new ActionRowBuilder().addComponents(confirmButton);
+
+    await interaction.message.edit({
+      embeds: interaction.message.embeds,
+      components: [newRow1, newRow2, newRow3, newRow4]
+    });
   }
+
   } catch(error) {
     console.error(error);
   }
