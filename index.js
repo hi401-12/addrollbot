@@ -164,6 +164,10 @@ client.on("interactionCreate", async interaction => {
 
     if (interaction.customId !== "confirm") return;
 
+    await interaction.deferReply({
+      ephemeral: true
+    });
+
     const userId = interaction.user.id;
 
     const selections =
@@ -221,7 +225,7 @@ client.on("interactionCreate", async interaction => {
 
     await member.roles.add(role);
 
-    await interaction.reply({
+    await interaction.editReply({
       content: `${roleName} を付与しました`,
       ephemeral: true
     });
