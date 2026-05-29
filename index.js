@@ -10,6 +10,10 @@ const {
   ButtonStyle
 } = require("discord.js");
 
+const express = require("express");
+
+const app = express();
+
 const userSelections = new Map();
 
 const CHANNEL_ID = "1508401181880483922";
@@ -288,6 +292,14 @@ client.on("interactionCreate", async interaction => {
   } catch(error) {
     console.error(error);
   }
+});
+
+app.get("/", (req, res) => {
+  res.send("Bot is alive!");
+});
+
+app.listen(process.env.PORT || 3000, () => {
+  console.log("Web server started");
 });
 
 client.login(process.env.TOKEN);
