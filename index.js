@@ -153,6 +153,8 @@ client.on("interactionCreate", async interaction => {
     userSelections.set(userId, selections);
 
     await interaction.deferUpdate();
+
+    return;
   }
 
   // =====================
