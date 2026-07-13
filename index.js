@@ -295,14 +295,29 @@ client.on("interactionCreate", async interaction => {
 });
 
 app.get("/", (req, res) => {
+
+  const guilds = client.guilds.cache.map(guild => `
+    <li>
+      ${guild.name}
+      (${guild.memberCount ?? "?"}人)
+    </li>
+  `).join("");
+
   res.send(`
     <html>
       <head>
         <title>PC Programing Club Dashboard</title>
       </head>
+
       <body>
         <h1>PC Programing Club Dashboard</h1>
-        <p>Bot Online</p>
+
+        <h2>参加サーバー</h2>
+
+        <ul>
+          ${guilds}
+        </ul>
+
       </body>
     </html>
   `);
