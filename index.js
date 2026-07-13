@@ -295,7 +295,17 @@ client.on("interactionCreate", async interaction => {
 });
 
 app.get("/", (req, res) => {
-  res.send("Bot is alive!");
+  res.send(`
+    <html>
+      <head>
+        <title>PC Programing Club Dashboard</title>
+      </head>
+      <body>
+        <h1>PC Programing Club Dashboard</h1>
+        <p>Bot Online</p>
+      </body>
+    </html>
+  `);
 });
 
 app.listen(process.env.PORT || 3000, () => {
