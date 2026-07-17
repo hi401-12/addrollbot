@@ -154,22 +154,43 @@ module.exports = (client) => {
   
   app.post("/install", async (req, res) => {
 
-      const {
-        guildId,
-        channelId
-      } = req.body;
+    try {
 
-      res.send(`
-        <h1>successfly!</h1>
+        const {
+          guildId,
+          channelId
+        } = req.body;
 
-        <p>
-          guildId: ${guildId}
-        </p>
+        const channel =
+          await client.channels.fetch(
+            channelId
+          );
+        
+        await channel.send(
+            "testmessage"
+        );
 
-        <p>
-          channelId: ${channelId}
-        </p>
-      `);
+        res.send(`
+          <h1>成功</h1>
+
+          <p>
+            パネルを設置しました
+          </p>
+        `);
+
+    } catch (error) {
+
+        console.error(error);
+
+        res.send(`
+          <h1>エラー</h1>
+
+          <pre>
+  ${error}
+          </pre>
+        `);
+
+    }
 
   });
 
