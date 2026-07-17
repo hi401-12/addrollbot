@@ -1,3 +1,5 @@
+const userSelections = new Map();
+
 module.exports = (client) => {
 
 // プルダウン選択
