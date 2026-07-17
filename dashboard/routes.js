@@ -49,9 +49,11 @@ module.exports = (client) => {
         channel.type === ChannelType.GuildText
       )
       .map(channel => `
-        <li>
-          ${channel.name}
-        </li>
+          <li>
+            <a href="/guild/${guild.id}/channel/${channel.id}">
+              ${channel.name}
+            </a>
+          </li>
       `)
       .join("");
 
@@ -75,6 +77,58 @@ module.exports = (client) => {
       </html>
     `);
   });
+
+  app.get(
+  "/guild/:guildId/channel/:channelId",
+  (req, res) => {
+
+    const guild =
+      client.guilds.cache.get(
+        req.params.guildId
+      );
+
+        if (!guild) {
+            return res.send("サーバーが見つかりません");
+        }
+
+        const channel =
+          guild.channels.cache.get(
+            req.params.channelId
+          );
+
+        if (!channel) {
+          return res.send("チャンネルが見つかりません");
+        }
+
+        res.send(`
+          <html>
+            <body>
+
+              <h1>${guild.name}</h1>
+
+              <h2>#${channel.name}</h2>
+
+              <p>
+                このチャンネルに
+                パネルを設置しますか？
+              </p>
+
+              <button>
+                設置
+              </button>
+
+              <br><br>
+
+              <a href="/guild/${guild.id}">
+                戻る
+              </a>
+
+            </body>
+          </html>
+        `);
+
+      }
+    );
 
   app.listen(process.env.PORT || 3000, () => {
     console.log("Dashboard server started");
