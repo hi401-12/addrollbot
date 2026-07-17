@@ -1,9 +1,14 @@
 const { ChannelType } = require("discord.js");
+
 const express = require("express");
 
 module.exports = (client) => {
 
   const app = express();
+
+  app.use(express.urlencoded({
+    extended: true
+  }));
 
   // トップページ
   app.get("/", (req, res) => {
@@ -113,9 +118,26 @@ module.exports = (client) => {
                 パネルを設置しますか？
               </p>
 
-              <button>
-                設置
-              </button>
+              <form
+               action="/install"
+               method="post"
+              >
+                <input
+                    type="hidden"
+                    name="guildId"
+                    value="${guild.id}"
+                >
+
+                <input
+                    type="hidden"
+                    name="channelId"
+                    value="${channel.id}"
+                >
+
+                <button type="submit">
+                    設置
+                </button>
+              </form>
 
               <br><br>
 
@@ -129,6 +151,27 @@ module.exports = (client) => {
 
       }
     );
+  
+  app.post("/install", async (req, res) => {
+
+      const {
+        guildId,
+        channelId
+      } = req.body;
+
+      res.send(`
+        <h1>successfly!</h1>
+
+        <p>
+          guildId: ${guildId}
+        </p>
+
+        <p>
+          channelId: ${channelId}
+        </p>
+      `);
+
+  });
 
   app.listen(process.env.PORT || 3000, () => {
     console.log("Dashboard server started");
