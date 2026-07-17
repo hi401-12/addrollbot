@@ -6,8 +6,42 @@ module.exports = (client) => {
 
   app.get("/", (req, res) => {
 
+    app.get("/guild/:guildId", (req, res) => {
+
+      const guild =
+        client.guilds.cache.get(
+          req.params.guildId
+        );
+
+      if (!guild) {
+        return res.send("サーバーが見つかりません");
+      }
+
+    res.send(`
+        <html>
+          <body>
+            <h1>${guild.name}</h1>
+
+            <p>
+             次はチャンネル一覧を表示します
+            </p>
+
+            <a href="/">
+              戻る
+            </a>
+
+          </body>
+        </html>
+    `);
+
+    });
+
     const guilds = client.guilds.cache.map(guild => `
-      <li>${guild.name}</li>
+    <li>
+     <a href="/guild/${guild.id}">
+       ${guild.name}
+     </a>
+     </li>
     `).join("");
 
     res.send(`
