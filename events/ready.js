@@ -4,8 +4,6 @@ module.exports = (client) => {
 
     console.log("Bot起動！");
 
-    // 今のreadyの中身
-
   });
 
 };
