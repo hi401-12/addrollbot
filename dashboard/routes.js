@@ -2,6 +2,9 @@ const { ChannelType } = require("discord.js");
 
 const express = require("express");
 
+const createRoleMenu =
+  require("../utils/createRoleMenu");
+
 module.exports = (client) => {
 
   const app = express();
@@ -166,9 +169,7 @@ module.exports = (client) => {
             channelId
           );
         
-        await channel.send(
-            "testmessage"
-        );
+        await createRoleMenu(channel);
 
         res.send(`
           <h1>成功</h1>
