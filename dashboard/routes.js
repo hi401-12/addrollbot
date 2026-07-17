@@ -1,47 +1,19 @@
+const { ChannelType } = require("discord.js");
 const express = require("express");
 
 module.exports = (client) => {
 
   const app = express();
 
+  // トップページ
   app.get("/", (req, res) => {
 
-    app.get("/guild/:guildId", (req, res) => {
-
-      const guild =
-        client.guilds.cache.get(
-          req.params.guildId
-        );
-
-      if (!guild) {
-        return res.send("サーバーが見つかりません");
-      }
-
-    res.send(`
-        <html>
-          <body>
-            <h1>${guild.name}</h1>
-
-            <p>
-             次はチャンネル一覧を表示します
-            </p>
-
-            <a href="/">
-              戻る
-            </a>
-
-          </body>
-        </html>
-    `);
-
-    });
-
     const guilds = client.guilds.cache.map(guild => `
-    <li>
-     <a href="/guild/${guild.id}">
-       ${guild.name}
-     </a>
-     </li>
+      <li>
+        <a href="/guild/${guild.id}">
+          ${guild.name}
+        </a>
+      </li>
     `).join("");
 
     res.send(`
@@ -54,6 +26,50 @@ module.exports = (client) => {
           <ul>
             ${guilds}
           </ul>
+
+        </body>
+      </html>
+    `);
+  });
+
+  // サーバー詳細ページ
+  app.get("/guild/:guildId", (req, res) => {
+
+    const guild =
+      client.guilds.cache.get(
+        req.params.guildId
+      );
+
+    if (!guild) {
+      return res.send("サーバーが見つかりません");
+    }
+
+    const channels = guild.channels.cache
+      .filter(channel =>
+        channel.type === ChannelType.GuildText
+      )
+      .map(channel => `
+        <li>
+          ${channel.name}
+        </li>
+      `)
+      .join("");
+
+    res.send(`
+      <html>
+        <body>
+
+          <h1>${guild.name}</h1>
+
+          <h2>チャンネル一覧</h2>
+
+          <ul>
+            ${channels}
+          </ul>
+
+          <a href="/">
+            戻る
+          </a>
 
         </body>
       </html>
