@@ -169,6 +169,23 @@ module.exports = (client) => {
             channelId
           );
         
+        const messages = await channel.messages.fetch({
+          limit: 50
+        });
+
+        const existingPanel = messages.find(msg =>
+          msg.author.id === client.user.id &&
+          msg.embeds.length > 0 &&
+          msg.embeds[0].title === "🪪 ロール付与"
+        );
+
+        if (existingPanel) {
+          return res.send(`
+            <h1>設置済み</h1>
+            <p>このチャンネルには既にパネルがあります。</p>
+          `);
+        }
+        
         await createRoleMenu(channel);
 
         res.send(`

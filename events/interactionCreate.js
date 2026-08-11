@@ -42,7 +42,7 @@ client.on("interactionCreate", async interaction => {
       userSelections.get(userId);
 
     if (!selections) {
-      await interaction.reply({
+      await interaction.editReply({
         content: "先に数字を選択してください",
         ephemeral: true
       });
@@ -54,7 +54,7 @@ client.on("interactionCreate", async interaction => {
       selections.digit2 === undefined ||
       selections.digit3 === undefined
     ) {
-      await interaction.reply({
+      await interaction.editReply({
         content: "3つすべての数字を再選択してください",
         ephemeral: true
       });
