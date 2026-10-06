@@ -27,7 +27,7 @@ module.exports = (client) => {
     res.send(`
       <html>
         <body>
-          <h1>Additional roll bot dashboard</h1>
+          <h1>Additional role bot dashboard</h1>
 
           <h2>参加サーバー</h2>
 
