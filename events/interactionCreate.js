@@ -15,8 +15,8 @@ client.on("interactionCreate", async interaction => {
 
     let selections = userSelections.get(userId) || {};
 
-    selections[interaction.customId] =
-      interaction.values[0];
+    const key = interaction.customId.split("_")[0];
+    selections[key] = interaction.values[0];
 
     userSelections.set(userId, selections);
 
@@ -104,6 +104,9 @@ client.on("interactionCreate", async interaction => {
       .setCustomId("confirm")
       .setLabel("✅ 決定")
       .setStyle(ButtonStyle.Success);
+    
+    const resetId = Date.now();
+
 
     const newMenu1 = new StringSelectMenuBuilder()
       .setCustomId("digit1")
