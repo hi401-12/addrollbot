@@ -1,5 +1,10 @@
 const userSelections = new Map();
-
+const {
+  ActionRowBuilder,
+  StringSelectMenuBuilder,
+  ButtonBuilder,
+  ButtonStyle
+} = require("discord.js");
 module.exports = (client) => {
 
 // プルダウン選択
