@@ -53,6 +53,15 @@ require("./dashboard/routes")(client);
 
 console.log("[起動確認] TOKEN設定:", Boolean(process.env.TOKEN));
 
+//*起動時デバッグ
+client.on("error", e => console.error("[client error]", e));
+client.on("warn", w => console.warn("[client warn]", w));
+client.on("shardError", e => console.error("[shardError]", e));
+client.on("shardReady", id => console.log("[shardReady]", id));
+client.on("shardDisconnect", (ev, id) => console.log("[shardDisconnect]", id, ev.code));
+client.on("debug", d => console.log("[debug]", d));
+//*
+
 client.login(process.env.TOKEN)
   .then(() => {
     console.log("[起動確認] Discordへのログイン処理を開始しました");

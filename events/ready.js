@@ -1,9 +1,7 @@
 module.exports = (client) => {
-
-  client.once("ready", async () => {
-
-    console.log("Bot起動！");
-
-  });
-
+  const onReady = () => {
+    console.log("Bot起動！", client.user.tag);
+  };
+  client.once("clientReady", onReady);
+  client.once("ready", onReady);
 };
