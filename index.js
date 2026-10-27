@@ -30,7 +30,11 @@ const client = new Client({
 
 
 // Bot起動
+console.log("[起動確認] index.js 読み込み開始");
+
 require("./events/ready")(client);
+
+console.log("[起動確認] ready.js 登録完了");
 
 
 // !ping
@@ -47,7 +51,15 @@ require("./events/interactionCreate")(client);
 
 require("./dashboard/routes")(client);
 
-client.login(process.env.TOKEN);
+console.log("[起動確認] TOKEN設定:", Boolean(process.env.TOKEN));
+
+client.login(process.env.TOKEN)
+  .then(() => {
+    console.log("[起動確認] Discordへのログイン処理を開始しました");
+  })
+  .catch((error) => {
+    console.error("[起動確認] Discordログイン失敗:", error);
+  });
 
 process.on("unhandledRejection", error => {
   console.error("未処理Rejection:", error);
