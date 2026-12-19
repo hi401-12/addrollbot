@@ -1,0 +1,10 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+}
+body {
+  font-family: system-ui, "Yu Gothic UI", sans-serif;
+  background: radial-gradient(ellipse at top, #202442, #101119 65%);
+  color: #f5f6fa;
+}
