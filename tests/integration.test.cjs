@@ -4,7 +4,7 @@ const { once } = require("node:events");
 const { createClient } = require("@libsql/client");
 const { randomBytes } = require("node:crypto");
 const { readFileSync } = require("node:fs");
-const { Collection, ChannelType, PermissionsBitField } = require("discord.js");
+const { Collection, ChannelType, MessageFlags, PermissionsBitField } = require("discord.js");
 const { api } = require("../bot/api");
 const { openDb, settings } = require("../bot/db");
 const { lock, limiter } = require("../bot/common");
@@ -184,24 +184,42 @@ test("Only registered, safe grade roles are assigned or removed", async (t) => {
   await assign(db, guild, actor, "012");
   assert.deepEqual(calls, ["+" + other, "-" + messageId]);
 });
-test("Disabled slash commands do not run and leave a log", async (t) => {
-  const db = await database(t);
-  await db.guild.create({ data: { id: guildId, ping: false } });
-  let output;
+async function runCommand(db, commandName) {
+  const { guild, client } = discord();
+  guild.client = client;
+  const calls = [];
   await listener(db)({
+    guild,
     guildId,
     user: { id: actor },
     inCachedGuild: () => true,
     isChatInputCommand: () => true,
-    commandName: "ping",
+    commandName,
     isButton: () => false,
     isStringSelectMenu: () => false,
-    deferReply: async () => {},
-    editReply: async (reply) => {
-      output = reply.content;
+    async deferReply(options) {
+      this.deferred = true;
+      calls.push({ type: "defer", flags: options?.flags ?? 0 });
     },
+    editReply: async (reply) => calls.push({ type: "edit", ...reply }),
   });
-  assert.match(output, /無効/);
+  assert.deepEqual(calls[0], { type: "defer", flags: 0 });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].type, "edit");
+  assert.deepEqual(calls[1].allowedMentions, { parse: [] });
+  return calls[1].content;
+}
+test("Public slash commands reply in the channel without mentions", async (t) => {
+  const db = await database(t);
+  assert.equal(await runCommand(db, "ping"), "Pong! 5 ms");
+  assert.equal(await runCommand(db, "serverinfo"), "テスト ｜ 12 人");
+  assert.match(await runCommand(db, "help"), /\/ping.*\/help.*\/serverinfo/s);
+  assert.equal(await db.history.count(), 3);
+});
+test("Disabled slash commands do not run and leave a log", async (t) => {
+  const db = await database(t);
+  await db.guild.create({ data: { id: guildId, ping: false } });
+  assert.match(await runCommand(db, "ping"), /無効/);
   assert.equal(await db.history.count(), 1);
 });
 test("Invalid commands and extra keys rejected, rate and concurrent write limits enforced", async () => {
@@ -222,6 +240,7 @@ test("Selections remain separate by user and message. A completed choice creates
   assert.equal((await edit({ kind: "create", channelId, design: defaultDesign })).status, 200);
   const handle = listener(db);
   const replies = [];
+  const panelFlags = [];
   const granted = [];
   const roles = new Collection();
   guild.roles.fetch = async () => roles;
@@ -245,7 +264,8 @@ test("Selections remain separate by user and message. A completed choice creates
       isChatInputCommand: () => false,
       isStringSelectMenu: () => !!digit,
       customId: digit ? "digit" + digit + "_100" : "confirm",
-      async deferReply() {
+      async deferReply(options) {
+        panelFlags.push(options?.flags);
         this.deferred = true;
       },
       async deferUpdate() {
@@ -254,7 +274,8 @@ test("Selections remain separate by user and message. A completed choice creates
       async editReply({ content }) {
         replies.push(content);
       },
-      async followUp({ content }) {
+      async followUp({ content, flags }) {
+        panelFlags.push(flags);
         replies.push(content);
       },
     });
@@ -274,4 +295,6 @@ test("Selections remain separate by user and message. A completed choice creates
   await edit({ kind: "enabled", value: false });
   await run(1, "1");
   assert.match(replies.at(-1), /無効/);
+  assert.equal(panelFlags.length, replies.length);
+  assert.ok(panelFlags.every((flags) => flags === MessageFlags.Ephemeral));
 });
