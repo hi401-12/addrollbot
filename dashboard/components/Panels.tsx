@@ -1,4 +1,5 @@
 "use client";
+import { botName } from "@/lib/brand.mjs";
 import { useState } from "react";
 import { Bot, Check, ChevronDown, Pencil, Trash2, Plus } from "lucide-react";
 import { defaultDesign } from "@/lib/contracts.mjs";
@@ -11,7 +12,7 @@ function Preview({ value }: { value: Design }) {
         <span className="avatar">
           <Bot size={20} />
         </span>
-        <b>AddRollBot</b>
+        <b>{botName}</b>
         <small className="badge">アプリ</small>
       </div>
       <div className="embed" style={{ borderColor: value.color }}>

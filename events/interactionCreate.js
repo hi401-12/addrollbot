@@ -1,3 +1,4 @@
+const { botName } = require("../dashboard/lib/brand.mjs");
 const { MessageFlags, PermissionFlagsBits: P } = require("discord.js");
 const { menu } = require("../utils/createRoleMenu");
 const { settings, record } = require("../bot/db");
@@ -25,7 +26,7 @@ async function assign(db, guild, actor, grade) {
   );
   if (!target) {
     check(!roles.some((r) => r.name === name), "この回生の既存ロールは管理者の登録が必要です。");
-    target = await guild.roles.create({ name, permissions: [], reason: "AddRollBot 学年選択" });
+    target = await guild.roles.create({ name, permissions: [], reason: `${botName} 学年選択` });
     await db.gradeRole.upsert({
       where: { guildId_grade: { guildId, grade } },
       create: { guildId, grade, roleId: target.id },

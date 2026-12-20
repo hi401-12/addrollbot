@@ -1,3 +1,4 @@
+import { dashboardHeader } from "./brand.mjs";
 import { id } from "./contracts.mjs";
 
 export class Failure extends Error {
@@ -24,7 +25,7 @@ export function limits(key: string, max: number) {
 export function checkWrite(req: Request, origin: string) {
   if (
     req.headers.get("origin") !== origin ||
-    req.headers.get("x-addrollbot") !== "dashboard" ||
+    req.headers.get(dashboardHeader) !== "dashboard" ||
     req.headers.get("content-type")?.split(";")[0] !== "application/json"
   ) {
     throw new Failure(403, "送信元を確認できません。正規のURLから開き直してください。");
