@@ -1,4 +1,5 @@
 "use client";
+import { botName } from "@/lib/brand.mjs";
 import { Bot, ArrowRight, LogOut, ShieldCheck } from "lucide-react";
 import { signIn, signOut } from "next-auth/react";
 
@@ -8,7 +9,7 @@ export function Brand() {
       <span>
         <Bot size={25} />
       </span>
-      AddRollBot
+      {botName}
     </a>
   );
 }

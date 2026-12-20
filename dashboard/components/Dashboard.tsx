@@ -1,4 +1,5 @@
 "use client";
+import { botName, dashboardHeader } from "@/lib/brand.mjs";
 import { useEffect, useState, useCallback } from "react";
 import {
   Activity,
@@ -103,7 +104,7 @@ export default function Dashboard({ guildId, user }: { guildId?: string; user: s
           ...(op
             ? {
                 method: "POST",
-                headers: { "Content-Type": "application/json", "X-AddRollBot": "dashboard" },
+                headers: { "Content-Type": "application/json", [dashboardHeader]: "dashboard" },
                 body: JSON.stringify(op),
               }
             : {}),
@@ -240,7 +241,7 @@ export default function Dashboard({ guildId, user }: { guildId?: string; user: s
           {!guildId && filtered && (
             <>
               <h1>サーバーを選択</h1>
-              <p className="hint">管理権限があり、AddRollBot が参加しているサーバーです。</p>
+              <p className="hint">管理権限があり、{botName} が参加しているサーバーです。</p>
               <div className="search">
                 <Search size={18} />
                 <input

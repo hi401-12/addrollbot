@@ -30,7 +30,7 @@ test("Legacy dashboard is closed and health checks remain available", async t =>
 });
 
 test("Setup generates matching keys once, without Discord credentials", () => {
-  const dir = mkdtempSync(join(tmpdir(), "addrollbot-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "extra-role-bot-test-"));
   try {
     mkdirSync(join(dir, "scripts"));
     mkdirSync(join(dir, "dashboard"));
