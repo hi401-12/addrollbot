@@ -3,6 +3,7 @@ const { Client, GatewayIntentBits, Events } = require("discord.js");
 const { api } = require("./bot/api");
 const { openDb } = require("./bot/db");
 const { listener } = require("./events/interactionCreate");
+const { ensureGlobalCommands } = require("./bot/register");
 
 async function main() {
   const { TOKEN, DATABASE_URL, BOT_PORT = "3001", INTERNAL_API_SECRET } = process.env;
@@ -13,7 +14,17 @@ async function main() {
     intents: [GatewayIntentBits.Guilds],
     allowedMentions: { parse: [] },
   });
-  client.once(Events.ClientReady, () => console.log("Bot connected"));
+  client.once(Events.ClientReady, async (ready) => {
+    console.log("Bot connected");
+    // Local development keeps using the explicit, server-scoped registration script.
+    if (!process.env.RAILWAY_SERVICE_ID) return;
+    try {
+      const created = await ensureGlobalCommands(ready.application.commands);
+      console.log("Slash commands ready. Added:", created.join(", ") || "none");
+    } catch (error) {
+      console.error("Slash command registration failed", error.code || error.status || error.name);
+    }
+  });
   client.on(Events.Error, (e) => console.error("Discord client", e.code));
   client.on(Events.InteractionCreate, listener(db));
   const server = api(client, db, INTERNAL_API_SECRET).listen(Number(BOT_PORT), "127.0.0.1");

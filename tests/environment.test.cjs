@@ -7,6 +7,40 @@ const { tmpdir } = require("node:os");
 const { join, resolve } = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { parseEnv } = require("node:util");
+const { ensureGlobalCommands } = require("../bot/register");
+
+test("Register missing global slash commands for servers only, once across restarts", async () => {
+  const existing = [];
+  const manager = {
+    fetch: async () => existing,
+    create: async (command) => existing.push(command),
+  };
+  assert.deepEqual(await ensureGlobalCommands(manager), ["ping", "help", "serverinfo"]);
+  assert.deepEqual(await ensureGlobalCommands(manager), []);
+  assert.equal(existing.length, 3);
+  for (const command of existing) {
+    assert.equal(command.type, 1);
+    assert.deepEqual(command.integrationTypes, [0]);
+    assert.deepEqual(command.contexts, [0]);
+  }
+});
+
+test("Keep existing commands and distinguish slash commands from user commands", async () => {
+  const created = [];
+  const manager = {
+    fetch: async () => [
+      { type: 1, name: "ping" },
+      { type: 1, name: "panel" },
+      { type: 2, name: "help" },
+    ],
+    create: async (command) => created.push(command.name),
+  };
+  await ensureGlobalCommands(manager);
+  assert.deepEqual(created, ["help", "serverinfo"]);
+  manager.fetch = async () => { throw new Error("offline"); };
+  await assert.rejects(ensureGlobalCommands(manager), /offline/);
+  assert.deepEqual(created, ["help", "serverinfo"]);
+});
 
 test("Legacy dashboard is closed and health checks remain available", async t => {
   const oldPort = process.env.PORT;
