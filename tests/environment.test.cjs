@@ -63,3 +63,41 @@ test("SQLite responds without touching production data", async () => {
     db.close();
   }
 });
+
+test("Railway requires the data volume and keeps SQLite inside it", t => {
+  const { configureRailway } = require("../scripts/railway");
+  const root = mkdtempSync(join(tmpdir(), "addroll-railway-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const local = { DATABASE_URL: "file:local.db" };
+  configureRailway(local, {}, root);
+  assert.deepEqual(local, { DATABASE_URL: "file:local.db" });
+
+  const bot = { RAILWAY_SERVICE_ID: "test" };
+  const web = { RAILWAY_PUBLIC_DOMAIN: "test.example.org", PORT: "8080" };
+  assert.throws(() => configureRailway(bot, web, root), /Volume/);
+  bot.RAILWAY_VOLUME_MOUNT_PATH = join(root, "data");
+  assert.throws(() => configureRailway(bot, web, root), /Volume/);
+  mkdirSync(bot.RAILWAY_VOLUME_MOUNT_PATH);
+  assert.throws(() => configureRailway({ ...bot, DATABASE_URL: "file:./tmp.db" }, web, root), /DATABASE_URL/);
+  assert.throws(() => configureRailway(bot, { ...web, PORT: "3001" }, root), /BOT_PORT/);
+  assert.throws(() => configureRailway(bot, { ...web, AUTH_URL: "http://localhost:3000" }, root), /HTTPS/);
+  configureRailway(bot, web, root);
+  assert.equal(bot.DATABASE_URL, "file:./data/bot.db");
+  assert.equal(web.AUTH_URL, "https://test.example.org");
+  assert.equal(web.BOT_API_URL, "http://127.0.0.1:3001");
+});
+
+test("Bot health reflects Discord readiness without returning server information", async t => {
+  const { api } = require("../bot/api");
+  let ready = false;
+  const server = api({ isReady: () => ready }, null, "a".repeat(64)).listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+  const url = "http://127.0.0.1:" + server.address().port + "/health";
+  for (const state of [false, true, false]) {
+    ready = state;
+    const response = await fetch(url);
+    assert.equal(response.status, state ? 204 : 503);
+    assert.equal(await response.text(), "");
+  }
+});

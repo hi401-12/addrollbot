@@ -18,6 +18,8 @@ function api(client, db, key) {
   const expected = Buffer.from("Bearer " + key);
   const read = limiter(75, 60000);
   const write = limiter(15, 60000);
+  // Loopback only. Do not expose guild information or call Discord for probes.
+  app.get("/health", (_req, res) => res.status(client.isReady() ? 204 : 503).end());
   app.post(
     "/internal",
     (req, res, next) => {

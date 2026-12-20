@@ -1,5 +1,6 @@
 // Single host with a persistent SQLite volume. Run from the project root.
 const { spawn, spawnSync } = require("node:child_process");
+const { configureRailway } = require("./railway");
 const path = require("node:path");
 const { existsSync } = require("node:fs");
 const { parse } = require("dotenv");
@@ -9,6 +10,12 @@ const root = path.resolve(__dirname, "..");
 process.chdir(root);
 const botEnv = { ...read(".env"), ...process.env };
 const webEnv = { ...read("dashboard/.env.local"), ...process.env };
+try {
+  configureRailway(botEnv, webEnv, root);
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
 for (const key of ["DATABASE_URL", "TOKEN", "BOT_PORT"]) delete webEnv[key];
 for (const key of ["AUTH_URL", "AUTH_DISCORD_SECRET", "AUTH_DISCORD_ID", "AUTH_SECRET"])
   delete botEnv[key];
@@ -36,7 +43,7 @@ const children = [
   spawn(process.execPath, ["index.js"], { env: botEnv, stdio: "inherit" }),
   spawn(
     process.execPath,
-    ["node_modules/next/dist/bin/next", "start", "-p", process.env.PORT || "3000"],
+    ["node_modules/next/dist/bin/next", "start", "-H", "0.0.0.0", "-p", process.env.PORT || "3000"],
     { cwd: path.join(root, "dashboard"), env: webEnv, stdio: "inherit" },
   ),
 ];
