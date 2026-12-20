@@ -5,6 +5,9 @@ const { settings, record } = require("../bot/db");
 const { commands, answer } = require("../bot/commands");
 const { Problem, check, safeRole, lock, limiter } = require("../bot/common");
 
+// Keep panel interactions and any new administrative commands private by default.
+const publicCommands = new Set(["ping", "help", "serverinfo"]);
+
 async function assign(db, guild, actor, grade) {
   check(/^\d{3}$/.test(grade), "数字を選び直してください。");
   const guildId = guild.id;
@@ -55,20 +58,21 @@ function listener(db) {
     if (!i.inCachedGuild() || i.user.bot) return;
     const actor = i.user.id;
     const guildId = i.guildId;
+    const command = i.isChatInputCommand() && Object.hasOwn(commands, i.commandName);
+    const visibility = command && publicCommands.has(i.commandName) ? {} : { flags: MessageFlags.Ephemeral };
     const reply = (content) => i.editReply({ content, allowedMentions: { parse: [] } });
     try {
-      const command = i.isChatInputCommand() && Object.hasOwn(commands, i.commandName);
       const digit = i.isStringSelectMenu() && /^digit[123](?:_\d+)?$/.test(i.customId);
       const confirm = i.isButton() && i.customId === "confirm";
       if (!command && !digit && !confirm) return;
       if (!allowed(actor) || (confirm && !confirms(actor))) {
         return await i.reply({
           content: "少し待ってから操作してください。",
-          flags: MessageFlags.Ephemeral,
+          ...visibility,
         });
       }
       if (digit) await i.deferUpdate();
-      else await i.deferReply({ flags: MessageFlags.Ephemeral });
+      else await i.deferReply(visibility);
       if (command) {
         const config = await settings(db, guildId);
         const ok = config[i.commandName];
@@ -117,10 +121,10 @@ function listener(db) {
       const content =
         err instanceof Problem ? err.message : "操作に失敗しました。Bot の権限を確認してください。";
       if (!(err instanceof Problem)) console.error("Discord operation", err.name, err.code || err.status);
-      if (i.deferred && !i.replied && i.isButton()) await reply(content).catch(() => {});
+      if (i.deferred && !i.replied && (command || i.isButton())) await reply(content).catch(() => {});
       else if (i.deferred || i.replied)
-        await i.followUp({ content, flags: MessageFlags.Ephemeral }).catch(() => {});
-      else await i.reply({ content, flags: MessageFlags.Ephemeral }).catch(() => {});
+        await i.followUp({ content, ...visibility }).catch(() => {});
+      else await i.reply({ content, ...visibility }).catch(() => {});
     }
   };
 }
