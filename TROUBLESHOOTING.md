@@ -1,13 +1,12 @@
-# AddRollBot のエラー対処ガイド
+# extra role bot のエラー対処ガイド
 
 Windows の PowerShell で使う手順です。エラー文の一部を Ctrl + F で検索してください。
 
 ## 最初に実行中の版を確認する
 
-Bot を起動したフォルダで、次のコマンドを実行します。別の場所に保存した場合は、1 行目のパスを変更してください。
+エクスプローラーで Bot のプロジェクトフォルダ（`index.js` と `package.json` がある場所）を開き、アドレスバーに `powershell` と入力して Enter を押します。開いた画面で次のコマンドを実行します。
 
 ```powershell
-Set-Location "$HOME\addrollbot"
 git status -sb
 git log -1 --oneline
 npm.cmd run
@@ -15,8 +14,8 @@ npm.cmd run
 
 | 確認した版 | 起動方法 | 正常時の目印 |
 | --- | --- | --- |
-| [旧版の main](https://github.com/hi401-12/addrollbot/tree/8f27afac74fad9021aed4af726e3d363c9fd92eb) | `node index.js` | `Bot起動！` |
-| [ダッシュボード版の dev](https://github.com/hi401-12/addrollbot/tree/a6839c734c0bcc7ff00e815662fae336899db2bc) | 別々の PowerShell で `npm.cmd run bot` と `npm.cmd run dev` | `Bot connected` と [サーバー選択画面](http://localhost:3000/dashboard) |
+| 旧版の main（`8f27afac74`） | `node index.js` | `Bot起動！` |
+| ダッシュボード版の dev（`a6839c734c`） | 別々の PowerShell で `npm.cmd run bot` と `npm.cmd run dev` | `Bot connected` と [サーバー選択画面](http://localhost:3000/dashboard) |
 
 今後ブランチの内容が変わったら、`npm.cmd run` の一覧に `bot`、`dev`、`db:setup` があるかで判断できます。旧版で `Missing script: "bot"` や `Error: no test specified` が出る場合、新版のコマンドは使えません。旧版の管理画面にはログイン処理がないため、外部に公開しないでください。
 
@@ -97,7 +96,7 @@ Get-NetTCPConnection -LocalPort 3000,3001 -State Listen -ErrorAction SilentlyCon
     Select-Object LocalAddress, LocalPort, OwningProcess
 ```
 
-`OwningProcess` はプロセスの識別番号です。以前起動した AddRollBot だと確認できた場合は、元の PowerShell で Ctrl + C を押して停止します。他のアプリを一括終了しないでください。
+`OwningProcess` はプロセスの識別番号です。以前起動した extra role bot だと確認できた場合は、元の PowerShell で Ctrl + C を押して停止します。他のアプリを一括終了しないでください。
 
 ## 8. Git で更新できない
 
@@ -119,7 +118,7 @@ git pull --ff-only
 
 ## 9. Windows の自動テストが EPERM で失敗する
 
-`tests\integration.test.cjs` の `rmSync` で `data\addroll-test-...` の削除に失敗する場合の手順です。修正版では一時ファイルの代わりにメモリ上のテスト用 DB を使います。
+`tests\integration.test.cjs` の `rmSync` で `data` 内のテスト用一時フォルダの削除に失敗する場合の手順です。修正版では一時ファイルの代わりにメモリ上のテスト用 DB を使います。
 
 1. 「8」の手順で `dev` を更新します。古い ZIP の展開先でテストしていないか確認します。
 2. プロジェクト直下で実行します。

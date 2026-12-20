@@ -30,7 +30,7 @@ test("Legacy dashboard is closed and health checks remain available", async t =>
 });
 
 test("Setup generates matching keys once, without Discord credentials", () => {
-  const dir = mkdtempSync(join(tmpdir(), "addrollbot-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "extra-role-bot-test-"));
   try {
     mkdirSync(join(dir, "scripts"));
     mkdirSync(join(dir, "dashboard"));
@@ -66,7 +66,7 @@ test("SQLite responds without touching production data", async () => {
 
 test("Railway requires the data volume and keeps SQLite inside it", t => {
   const { configureRailway } = require("../scripts/railway");
-  const root = mkdtempSync(join(tmpdir(), "addroll-railway-"));
+  const root = mkdtempSync(join(tmpdir(), "extra-role-bot-railway-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const local = { DATABASE_URL: "file:local.db" };
   configureRailway(local, {}, root);
