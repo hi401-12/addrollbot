@@ -1,79 +1,37 @@
-require("dotenv").config();
+require("dotenv").config({ quiet: true });
+const { Client, GatewayIntentBits, Events } = require("discord.js");
+const { api } = require("./bot/api");
+const { openDb } = require("./bot/db");
+const { listener } = require("./events/interactionCreate");
 
-const {
-  Client,
-  GatewayIntentBits,
-  ActionRowBuilder,
-  StringSelectMenuBuilder,
-  EmbedBuilder,
-  ButtonBuilder,
-  ButtonStyle
-} = require("discord.js");
-
-const express = require("express");
-
-const app = express();
-
-const userSelections = new Map();
-
-const CHANNEL_ID = "1508401181880483922";
-
-const MESSAGE_ID = "1509537499205206166";
-
-const client = new Client({
-  intents: [
-    GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildMessages,
-    GatewayIntentBits.MessageContent
-  ]
-});
-
-
-// Bot起動
-console.log("[起動確認] index.js 読み込み開始");
-
-require("./events/ready")(client);
-
-console.log("[起動確認] ready.js 登録完了");
-
-
-// !ping
-client.on("messageCreate", message => {
-  if (message.author.bot) return;
-
-  if (message.content === "!ping") {
-    message.reply("Pong!");
-  }
-});
-
-
-require("./events/interactionCreate")(client);
-
-require("./dashboard/routes")(client);
-
-console.log("[起動確認] TOKEN設定:", Boolean(process.env.TOKEN));
-
-//*起動時デバッグ
-client.on("error", e => console.error("[client error]", e));
-client.on("warn", w => console.warn("[client warn]", w));
-client.on("shardError", e => console.error("[shardError]", e));
-client.on("shardReady", id => console.log("[shardReady]", id));
-client.on("shardDisconnect", (ev, id) => console.log("[shardDisconnect]", id, ev.code));
-client.on("debug", d => console.log("[debug]", d));
-//*
-
-client.login(process.env.TOKEN)
-  .then(() => {
-    console.log("[起動確認] Discordへのログイン処理を開始しました");
-  })
-  .catch((error) => {
-    console.error("[起動確認] Discordログイン失敗:", error);
+async function main() {
+  const { TOKEN, DATABASE_URL, BOT_PORT = "3001", INTERNAL_API_SECRET } = process.env;
+  if (!TOKEN) throw new Error("TOKEN missing");
+  const db = openDb(DATABASE_URL);
+  await db.guild.count();
+  const client = new Client({
+    intents: [GatewayIntentBits.Guilds],
+    allowedMentions: { parse: [] },
   });
-
-process.on("unhandledRejection", error => {
-  console.error("未処理Rejection:", error);
-});
-
-process.on("uncaughtException", error => {
-  console.error("未処理Exception:", error);
+  client.once(Events.ClientReady, () => console.log("Bot connected"));
+  client.on(Events.Error, (e) => console.error("Discord client", e.code));
+  client.on(Events.InteractionCreate, listener(db));
+  const server = api(client, db, INTERNAL_API_SECRET).listen(Number(BOT_PORT), "127.0.0.1");
+  server.on("error", (e) => {
+    console.error("Bot API", e.code);
+    process.exit(1);
+  });
+  async function stop() {
+    server.close();
+    await client.destroy();
+    await db.$disconnect();
+    process.exit(0);
+  }
+  process.once("SIGTERM", stop);
+  process.once("SIGINT", stop);
+  await client.login(TOKEN);
+}
+main().catch((e) => {
+  console.error("Bot 起動失敗。TOKEN、内部キー、DB 初期化を確認してください。", e.name, e.code);
+  process.exit(1);
 });

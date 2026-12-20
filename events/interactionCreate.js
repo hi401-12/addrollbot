@@ -1,168 +1,126 @@
-const userSelections = new Map();
-const {
-  ActionRowBuilder,
-  StringSelectMenuBuilder,
-  ButtonBuilder,
-  ButtonStyle
-} = require("discord.js");
-module.exports = (client) => {
+const { MessageFlags, PermissionFlagsBits: P } = require("discord.js");
+const { menu } = require("../utils/createRoleMenu");
+const { settings, record } = require("../bot/db");
+const { commands, answer } = require("../bot/commands");
+const { Problem, check, safeRole, lock, limiter } = require("../bot/common");
 
-// プルダウン選択
-client.on("interactionCreate", async interaction => {
-  try{
-
-  // =====================
-  // Select Menu
-  // =====================
-  if (interaction.isStringSelectMenu()) {
-
-    const userId = interaction.user.id;
-
-    let selections = userSelections.get(userId) || {};
-
-    const key = interaction.customId.split("_")[0];
-    selections[key] = interaction.values[0];
-
-    userSelections.set(userId, selections);
-
-    await interaction.deferUpdate();
-
-    return;
-  }
-
-  // =====================
-  // 決定ボタン
-  // =====================
-  if (interaction.isButton()) {
-
-    if (interaction.customId !== "confirm") return;
-
-    await interaction.deferReply({
-      ephemeral: true
-    });
-
-    const userId = interaction.user.id;
-
-    const selections =
-      userSelections.get(userId);
-
-    if (!selections) {
-      await interaction.editReply({
-        content: "先に数字を選択してください",
-        ephemeral: true
-      });
-
-      return;
-    }
-    if (
-      selections.digit1 === undefined ||
-      selections.digit2 === undefined ||
-      selections.digit3 === undefined
-    ) {
-      await interaction.editReply({
-        content: "3つすべての数字を再選択してください",
-        ephemeral: true
-      });
-
-      return;
-    }
-
-    const number =
-      (selections.digit1 || "0") +
-      (selections.digit2 || "0") +
-      (selections.digit3 || "0");
-
-    const roleName = `${number}回生`;
-
-    const member = interaction.member;
-
-    // 古い回生ロール削除
-    const oldRoles = member.roles.cache.filter(role =>
-      /^\d+回生$/.test(role.name)
-    );
-
-    for (const [, role] of oldRoles) {
-      await member.roles.remove(role);
-    }
-
-    // ロール取得 or 作成
-    let role = interaction.guild.roles.cache.find(
-      r => r.name === roleName
-    );
-
-    if (!role) {
-      role = await interaction.guild.roles.create({
-        name: roleName
-      });
-    }
-
-    await member.roles.add(role);
-
-    await interaction.editReply({
-      content: `${roleName} を付与しました`,
-      ephemeral: true
-    });
-
-    userSelections.delete(userId);
-
-    const confirmButton = new ButtonBuilder()
-      .setCustomId("confirm")
-      .setLabel("✅ 決定")
-      .setStyle(ButtonStyle.Success);
-    
-    const resetId = Date.now();
-
-
-    const newMenu1 = new StringSelectMenuBuilder()
-      .setCustomId("digit1")
-      .setPlaceholder("3桁目を選択")
-      .addOptions(
-        [...Array(10).keys()].map(n => ({
-          label: `${n}`,
-          value: `${n}`
-        }))
-      );
-
-    const newMenu2 = new StringSelectMenuBuilder()
-      .setCustomId("digit2")
-      .setPlaceholder("2桁目を選択")
-      .addOptions(
-        [...Array(10).keys()].map(n => ({
-          label: `${n}`,
-          value: `${n}`
-        }))
-      );
-
-    const newMenu3 = new StringSelectMenuBuilder()
-      .setCustomId("digit3")
-      .setPlaceholder("1桁目を選択")
-      .addOptions(
-        [...Array(10).keys()].map(n => ({
-          label: `${n}`,
-          value: `${n}`
-        }))
-      );
-
-    const newRow1 =
-      new ActionRowBuilder().addComponents(newMenu1);
-
-    const newRow2 =
-      new ActionRowBuilder().addComponents(newMenu2);
-
-    const newRow3 =
-      new ActionRowBuilder().addComponents(newMenu3);
-
-    const newRow4 =
-      new ActionRowBuilder().addComponents(confirmButton);
-
-    await interaction.message.edit({
-      embeds: interaction.message.embeds,
-      components: [newRow1, newRow2, newRow3, newRow4]
+async function assign(db, guild, actor, grade) {
+  check(/^\d{3}$/.test(grade), "数字を選び直してください。");
+  const guildId = guild.id;
+  const member = await guild.members.fetch({ user: actor, force: true });
+  const me = await guild.members.fetchMe({ force: true });
+  check(me.permissions.has(P.ManageRoles), "Bot にロール管理権限がありません。");
+  const roles = await guild.roles.fetch();
+  const registered = await db.gradeRole.findMany({ where: { guildId } });
+  const current = registered.find((r) => r.grade === grade);
+  const name = grade + "回生";
+  let target = current && roles.get(current.roleId);
+  const old = registered.filter((r) => r.grade !== grade && member.roles.cache.has(r.roleId));
+  check(
+    old.every((r) => {
+      const role = roles.get(r.roleId);
+      return safeRole(role) && role.name === r.grade + "回生";
+    }),
+    "以前のロールを変更できません。管理者に連絡してください。",
+  );
+  if (!target) {
+    check(!roles.some((r) => r.name === name), "この回生の既存ロールは管理者の登録が必要です。");
+    target = await guild.roles.create({ name, permissions: [], reason: "AddRollBot 学年選択" });
+    await db.gradeRole.upsert({
+      where: { guildId_grade: { guildId, grade } },
+      create: { guildId, grade, roleId: target.id },
+      update: { roleId: target.id },
     });
   }
-
-  } catch(error) {
-    console.error(error);
+  check(safeRole(target) && target.name === name, "ロールの権限と位置を管理者に確認してください。");
+  const added = !member.roles.cache.has(target.id);
+  if (added) await member.roles.add(target.id);
+  try {
+    for (const row of old) await member.roles.remove(row.roleId);
+  } catch (err) {
+    if (added) await member.roles.remove(target.id).catch(() => {});
+    throw err;
   }
-});
-};
+  await record(db, guildId, actor, name + " を選択");
+  return name + " を付与しました。";
+}
+
+function listener(db) {
+  const selections = new Map();
+  const allowed = limiter(30, 60000);
+  const confirms = limiter(5, 60000);
+  return async (interaction) => {
+    const i = interaction;
+    if (!i.inCachedGuild() || i.user.bot) return;
+    const actor = i.user.id;
+    const guildId = i.guildId;
+    const reply = (content) => i.editReply({ content, allowedMentions: { parse: [] } });
+    try {
+      const command = i.isChatInputCommand() && Object.hasOwn(commands, i.commandName);
+      const digit = i.isStringSelectMenu() && /^digit[123](?:_\d+)?$/.test(i.customId);
+      const confirm = i.isButton() && i.customId === "confirm";
+      if (!command && !digit && !confirm) return;
+      if (!allowed(actor) || (confirm && !confirms(actor))) {
+        return await i.reply({
+          content: "少し待ってから操作してください。",
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+      if (digit) await i.deferUpdate();
+      else await i.deferReply({ flags: MessageFlags.Ephemeral });
+      if (command) {
+        const config = await settings(db, guildId);
+        const ok = config[i.commandName];
+        await record(db, guildId, actor, "/" + i.commandName + (ok ? " を実行" : " は無効"));
+        return await reply(ok ? answer(i.commandName, i.guild, config) : "このコマンドは無効です。");
+      }
+      const key = [guildId, i.message.id, actor].join(":");
+      const panel = () =>
+        db.panel.findFirst({
+          where: {
+            guildId,
+            messageId: i.message.id,
+            channelId: i.channelId,
+            guild: { enabled: true },
+          },
+        });
+      if (!(await panel())) {
+        selections.delete(key);
+        const content = "パネルが無効または未登録です。管理者に連絡してください。";
+        if (digit) return await i.followUp({ content, flags: MessageFlags.Ephemeral });
+        return await reply(content);
+      }
+      const now = Date.now();
+      for (const [k, value] of selections) if (value.until <= now) selections.delete(k);
+      if (digit) {
+        if (!/^[0-9]$/.test(i.values[0])) return;
+        let selection = selections.get(key);
+        if (!selection) selection = { digits: ["", "", ""], until: now + 300000 };
+        selection.digits[Number(i.customId[5]) - 1] = i.values[0];
+        if (selections.size >= 10000) selections.delete(selections.keys().next().value);
+        selections.set(key, selection);
+        return;
+      }
+      const grade = selections.get(key)?.digits.join("");
+      check(grade?.length === 3, "5分以内に3桁すべてを選択してください。");
+      const result = await lock(guildId, async () => {
+        const active = await panel();
+        check(active, "このパネルは無効です。");
+        const text = await assign(db, i.guild, actor, grade);
+        await i.message.edit(menu(JSON.parse(active.design))).catch(() => {});
+        return text;
+      });
+      selections.delete(key);
+      await reply(result);
+    } catch (err) {
+      const content =
+        err instanceof Problem ? err.message : "操作に失敗しました。Bot の権限を確認してください。";
+      if (!(err instanceof Problem)) console.error("Discord operation", err.name, err.code || err.status);
+      if (i.deferred && !i.replied && i.isButton()) await reply(content).catch(() => {});
+      else if (i.deferred || i.replied)
+        await i.followUp({ content, flags: MessageFlags.Ephemeral }).catch(() => {});
+      else await i.reply({ content, flags: MessageFlags.Ephemeral }).catch(() => {});
+    }
+  };
+}
+module.exports = { listener, assign };

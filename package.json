@@ -8,7 +8,12 @@
     "dev": "npm --prefix dashboard run dev",
     "build:web": "npm --prefix dashboard run build",
     "typecheck": "npm --prefix dashboard run typecheck",
-    "test": "node --test tests/environment.test.cjs"
+    "test": "node --test tests/environment.test.cjs tests/integration.test.cjs",
+    "db:setup": "prisma generate && prisma migrate deploy",
+    "bot": "node index.js",
+    "register": "node scripts/register.js",
+    "build": "npm --prefix dashboard ci --include=dev && prisma generate && npm run build:web",
+    "start": "node scripts/start.js"
   },
   "keywords": [],
   "author": "",

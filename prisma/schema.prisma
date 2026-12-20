@@ -1,0 +1,46 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Guild {
+  id         String      @id
+  enabled    Boolean     @default(true)
+  ping       Boolean     @default(true)
+  help       Boolean     @default(true)
+  serverinfo Boolean     @default(true)
+  panels     Panel[]
+  roles      GradeRole[]
+}
+
+model Panel {
+  messageId String @id
+  guildId   String
+  channelId String
+  design    String
+  guild     Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@unique([guildId, channelId])
+}
+
+model GradeRole {
+  guildId String
+  grade   String
+  roleId  String @unique
+  guild   Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@id([guildId, grade])
+}
+
+model History {
+  id        Int      @id @default(autoincrement())
+  guildId   String
+  actor     String
+  action    String
+  createdAt DateTime @default(now())
+
+  @@index([guildId, id])
+}
