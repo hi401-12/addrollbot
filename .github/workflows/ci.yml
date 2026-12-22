@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev, 'feature/**']
+  pull_request:
+    branches: [main, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Bot and dashboard (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    env:
+      DATABASE_URL: 'file:./data/ci.db'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            dashboard/package-lock.json
+
+      - name: Install bot dependencies
+        run: npm ci --include=dev
+
+      - name: Install dashboard dependencies
+        run: npm --prefix dashboard ci --include=dev
+
+      - name: Generate Prisma client and migrate temporary SQLite database
+        run: npm run db:setup
+
+      - name: Run bot and integration tests
+        run: npm test
+
+      - name: Type-check dashboard
+        run: npm run typecheck
+
+      - name: Build dashboard
+        run: npm run build:web
