@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { dashboardHeader } from "@/lib/brand.mjs";
 import { id } from "@/lib/contracts.mjs";
-import { normalizeStudent, excelType, exportFilename } from "@/lib/attendance.mjs";
+import { nicknameLabel, normalizeStudent, excelType, exportFilename } from "@/lib/attendance.mjs";
 import type {
   AttendanceChange,
   AttendanceExport,
@@ -238,7 +238,7 @@ function RecordDialog({
               />
             </label>
             <label>
-              DiscordユーザーID（{required ? "必須" : "任意"}）
+              DiscordアカウントID（{required ? "必須" : "任意"}）
               <input
                 inputMode="numeric"
                 autoComplete="off"
@@ -251,7 +251,7 @@ function RecordDialog({
             <p className="hint">
               {required
                 ? "コードで登録された出席にはアカウントの連携が必要です。"
-                : "ユーザーIDを省略すると学籍番号だけで記録します。"}
+                : "IDを省略すると学籍番号だけで記録します。"}
               {row && "元の登録日時と登録方法は変わりません。"}
             </p>
           </>
@@ -414,7 +414,9 @@ export function Attendance({ guildId, revision }: { guildId: string; revision: n
   const term = normalizeStudent(search).toLowerCase();
   const rows =
     data?.rows.filter(
-      (r) => r.studentNumber.includes(term) || r.discordName?.toLowerCase().includes(term),
+      (r) =>
+        r.studentNumber.includes(term) ||
+        normalizeStudent(r.serverNickname ?? "").toLowerCase().includes(term),
     ) ?? [];
   const manual = data?.rows.filter((r) => r.method === "manual").length ?? 0;
   return (
@@ -569,9 +571,9 @@ export function Attendance({ guildId, revision }: { guildId: string; revision: n
               <div className="search">
                 <Search size={17} />
                 <input
-                  aria-label="学籍番号・Discord名で検索"
+                  aria-label="学籍番号・ニックネームで検索"
                   value={search}
-                  placeholder="学籍番号・Discord名で検索"
+                  placeholder="学籍番号・ニックネームで検索"
                   onChange={(e) => setSearch(e.target.value)}
                   autoComplete="off"
                 />
@@ -582,7 +584,7 @@ export function Attendance({ guildId, revision }: { guildId: string; revision: n
                 <thead>
                   <tr>
                     <th>学籍番号</th>
-                    <th>Discord名</th>
+                    <th>ニックネーム</th>
                     <th>登録日時</th>
                     <th>方法</th>
                     <th className="text-right">操作</th>
@@ -594,7 +596,9 @@ export function Attendance({ guildId, revision }: { guildId: string; revision: n
                       <td>
                         <strong>{r.studentNumber}</strong>
                       </td>
-                      <td>{r.discordName || <small>未連携</small>}</td>
+                      <td>
+                        <bdi>{nicknameLabel(r)}</bdi>
+                      </td>
                       <td>
                         <time dateTime={r.registeredAt}>
                           {r.registeredAt.slice(0, 10).replaceAll("-", "/")}{" "}

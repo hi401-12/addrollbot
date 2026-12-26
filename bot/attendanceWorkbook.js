@@ -1,6 +1,7 @@
 const { parentPort, workerData } = require("node:worker_threads");
 const writeXlsxFile = require("write-excel-file/node");
 
+const { nicknameLabel } = require("../dashboard/lib/attendance.mjs");
 const { report, today, records, dates } = workerData;
 const annual = report.scope === "annual";
 const issued = new Set(dates.map(({ day }) => day));
@@ -63,11 +64,16 @@ function sheet(name, note, headings, widths, rows, fixed) {
   };
 }
 
+// Discord IDs exceed Excel's numeric precision. Keep both fields as text.
+function accountCells(row) {
+  return [{ ...text(row?.userId ?? "未連携"), format: "@" }, text(nicknameLabel(row))];
+}
+
 function details() {
   const rows = records.map((r) => [
     date(r.day, "yyyy/mm/dd"),
     { ...text(r.studentNumber), format: "@", height: 18, align: "center" },
-    text(r.discordName ?? "未連携"),
+    ...accountCells(r),
     date(r.registeredAt.slice(0, 19), "yyyy/mm/dd hh:mm:ss"),
     {
       value: r.method === "code" ? "コード" : "手動",
@@ -80,8 +86,8 @@ function details() {
   return sheet(
     annual ? "出席明細" : "日別出席リスト",
     count + "　｜　コード " + (rows.length - manual) + " 件　・　手動 " + manual + " 件　｜　日本時間",
-    ["出席日", "学籍番号", "Discord名", "登録日時（日本時間）", "登録方法"],
-    [17, 15, 36, 29, 15],
+    ["出席日", "学籍番号", "DiscordアカウントID", "ニックネーム", "登録日時（日本時間）", "登録方法"],
+    [17, 15, 28, 36, 29, 15],
     rows,
     2,
   );
@@ -96,14 +102,15 @@ function summary() {
     const student = students.get(r.studentNumber);
     student.days.add(r.day);
     if (issued.has(r.day)) student.counted++;
-    if (r.discordName) student.name = r.discordName;
+    // Sorted by attendance day. Keep ID and nickname from the same linked record.
+    if (r.userId) student.account = r;
   }
   const columns = [...days].sort();
   const rows = [...students.keys()].sort().map((id) => {
     const student = students.get(id);
     return [
       { ...text(id), format: "@", height: 18, align: "center" },
-      text(student.name ?? "未連携"),
+      ...accountCells(student.account),
       number(student.days.size),
       number(student.counted),
       issued.size
@@ -130,8 +137,8 @@ function summary() {
   return sheet(
     "年度集計",
     note,
-    ["学籍番号", "Discord名（直近）", "出席回数", "発行日の出席回数", "出席率", ...labels],
-    [16, 36, 16, 23, 15, ...columns.map(() => 13)],
+    ["学籍番号", "DiscordアカウントID（直近）", "ニックネーム（直近）", "出席回数", "発行日の出席回数", "出席率", ...labels],
+    [16, 34, 38, 16, 23, 15, ...columns.map(() => 13)],
     rows,
     2,
   );

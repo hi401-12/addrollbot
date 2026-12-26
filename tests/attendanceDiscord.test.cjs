@@ -21,7 +21,7 @@ let keeper;
 
 test.before(async () => {
   keeper = createClient({ url });
-  for (const name of ["202612190001_init", "202612260001_attendance", "202612260002_reminder_preference"]) {
+  for (const name of ["202612190001_init", "202612260001_attendance", "202612260002_reminder_preference", "202612260003_attendance_nickname"]) {
     await keeper.executeMultiple(readFileSync("prisma/migrations/" + name + "/migration.sql", "utf8"));
   }
 });
@@ -75,7 +75,8 @@ async function setup(t) {
   async function invoke(type, actor, extra) {
     const calls = [];
     const i = {
-      guildId, guild, client: { user: me }, createdAt: now, user: { id: actor, username: "sample" },
+      guildId, guild, client: { user: me }, createdAt: now, user: { id: actor, username: "sample", globalName: "プロフィール名" },
+      member: { nickname: "会場の名前", displayName: "global-name" },
       inCachedGuild: () => true,
       isChatInputCommand: () => type === "command",
       isButton: () => type === "button",
@@ -190,7 +191,8 @@ test("Manual and generated codes are private, usable via the persistent button a
   const row = await db.attendanceRecord.findFirst();
   assert.equal(row.userId, student);
   assert.equal(row.studentNumber, "01234");
-  assert.equal(row.discordName, "sample");
+  assert.equal(row.serverNickname, "会場の名前");
+  assert.equal((await keeper.execute("SELECT discordName FROM AttendanceRecord")).rows[0][0], null);
   assert.equal(posted.length, 1);
   const publicText = JSON.stringify(panel.data, (_, v) => typeof v === "number" ? undefined : v);
   assert.doesNotMatch(publicText, /[0-9]{5}/);
@@ -388,4 +390,31 @@ test("An organizer can confirm in Discord, export check-ins, receive a reminder 
   assert.equal(await db.attendancePanel.count(), 1);
   assert.equal((await overview()).reminder, false);
   assert.equal((await overview()).reminderSaved, true);
+});
+
+test("Check-in falls back to the Discord profile name when the guild nickname is absent", async (t) => {
+  const { db, command, posted, submit } = await setup(t);
+  await command("panel", first);
+  await command("code", "012345");
+  const result = await submit(posted[0], "012345", { member: { nickname: null, displayName: "global" } });
+  assert.match(result.content, /受け付けました/);
+  const row = await db.attendanceRecord.findFirst();
+  assert.equal(row.userId, student);
+  assert.equal(row.serverNickname, "プロフィール名");
+  assert.doesNotMatch(JSON.stringify(row), /sample/);
+});
+
+test("When both nicknames are absent, keep the ID without copying the username", async (t) => {
+  const { db, command, posted, submit } = await setup(t);
+  await command("panel", first);
+  await command("code", "012345");
+  const result = await submit(posted[0], "012345", {
+    member: { nickname: null, displayName: "sample" },
+    user: { id: student, globalName: null, username: "sample" },
+  });
+  assert.match(result.content, /受け付けました/);
+  const row = await db.attendanceRecord.findFirst();
+  assert.equal(row.userId, student);
+  assert.equal(row.serverNickname, "");
+  assert.doesNotMatch(JSON.stringify(row), /sample/);
 });

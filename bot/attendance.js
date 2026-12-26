@@ -21,6 +21,11 @@ function normalizeDigits(value) {
   return value.trim().replace(/[０-９]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
 }
 
+// Discord's displayName may fall back to the username. Only capture explicit names.
+function attendanceNickname(member, user = member?.user) {
+  return member?.nickname || user?.globalName || "";
+}
+
 function validateIds(guildId, userId) {
   check(id.safeParse(guildId).success && id.safeParse(userId).success, "サーバーまたはユーザーが不正です。");
 }
@@ -71,7 +76,7 @@ function createAttendance(db, { secret = process.env.INTERNAL_API_SECRET, now = 
     return count > 0;
   }
 
-  async function submit({ guildId, userId, discordName, studentNumber, code, panel }) {
+  async function submit({ guildId, userId, serverNickname, studentNumber, code, panel }) {
     validateIds(guildId, userId);
     // Capture a single instant at submission, even if DB operations cross midnight.
     const { day, timestamp } = japanTime(now());
@@ -106,7 +111,7 @@ function createAttendance(db, { secret = process.env.INTERNAL_API_SECRET, now = 
         // Do not reveal whether a student number exists until the code is verified.
         if (await tx.attendanceRecord.findUnique({ where: byStudent })) return messages.duplicateStudent;
         await tx.attendanceRecord.create({
-          data: { ...person, studentNumber: student, discordName, registeredAt: timestamp, method: "code" },
+          data: { ...person, studentNumber: student, serverNickname, registeredAt: timestamp, method: "code" },
         });
         return messages.accepted;
       });
@@ -121,4 +126,4 @@ function createAttendance(db, { secret = process.env.INTERNAL_API_SECRET, now = 
 
   return { setCode, unlock, submit };
 }
-module.exports = { createAttendance, normalizeDigits, checkPanel };
+module.exports = { attendanceNickname, createAttendance, normalizeDigits, checkPanel };
