@@ -13,7 +13,7 @@ async function attendanceList(db, guild, actor, day, today, start) {
       select: {
         id: true,
         studentNumber: true,
-        discordName: true,
+        serverNickname: true,
         userId: true,
         registeredAt: true,
         method: true,
@@ -50,8 +50,8 @@ async function updateRecord(db, guild, day, op, timestamp) {
   const current = where && (await db.attendanceRecord.findFirst({ where }));
   check(!where || current, stale, 412);
   check(current?.method !== "code" || op.userId, "コード登録にはDiscordユーザーIDが必要です。");
-  let discordName = current?.discordName ?? null;
-  if (!op.userId) discordName = null;
+  let serverNickname = current?.serverNickname ?? null;
+  if (!op.userId) serverNickname = null;
   else if (current?.userId !== op.userId) {
     const member = await guild.members.fetch({ user: op.userId, force: true }).catch((err) => {
       if (err.code === 10007 || err.code === 10013) return null;
@@ -61,9 +61,9 @@ async function updateRecord(db, guild, day, op, timestamp) {
       member?.id === op.userId && !member.user.bot,
       "このサーバーの参加者のユーザーIDを入力してください。",
     );
-    discordName = member.user.username;
+    serverNickname = member.nickname ?? "";
   }
-  const data = { studentNumber: op.studentNumber, userId: op.userId, discordName };
+  const data = { studentNumber: op.studentNumber, userId: op.userId, serverNickname };
   try {
     if (op.kind === "add") {
       await db.attendanceRecord.create({

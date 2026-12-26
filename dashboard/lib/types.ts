@@ -37,7 +37,7 @@ export type AttendanceRow = {
   id: number;
   studentNumber: string;
   userId: string | null;
-  discordName: string | null;
+  serverNickname: string | null;
   method: "manual" | "code";
   registeredAt: string;
 };

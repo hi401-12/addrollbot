@@ -26,6 +26,7 @@ test.before(async () => {
   await keeper.executeMultiple(sql);
   await keeper.executeMultiple(readFileSync("prisma/migrations/202612260001_attendance/migration.sql", "utf8"));
   await keeper.executeMultiple(readFileSync("prisma/migrations/202612260002_reminder_preference/migration.sql", "utf8"));
+  await keeper.executeMultiple(readFileSync("prisma/migrations/202612260003_attendance_nickname/migration.sql", "utf8"));
 });
 test.after(() => keeper?.close());
 
@@ -335,7 +336,7 @@ async function attendanceSetup(t) {
   guild.members.fetch = async ({ user, force }) => {
     assert.equal(force, true);
     if (user === actor) return member;
-    if (user === other) return { id: user, user: { username: "participant", bot: false } };
+    if (user === other) return { id: user, nickname: "会場係", user: { username: "participant", bot: false } };
     if (user === channelId) return { id: user, user: { bot: true } };
     throw Object.assign(new Error("Unknown Member"), { code: 10007 });
   };
@@ -418,7 +419,9 @@ test("Roster validates manual input, preserves leading zeros and prevents duplic
   assert.equal(first.rows[0].registeredAt.slice(-6), timestamp.slice(-6));
   assert.equal((await add("00123")).status, 409);
   const second = await (await add("12345", other)).json();
-  assert.equal(second.rows[1].discordName, "participant");
+  assert.equal(second.rows[1].serverNickname, "会場係");
+  assert.equal(second.rows[1].userId, other);
+  assert.doesNotMatch(JSON.stringify(second), /participant|discordName/);
   assert.equal((await add("34567", other)).status, 409);
   const previous = snapshot(first.rows[0]);
   const op = { kind: "edit", previous, newDay: day, studentNumber: "12345", userId: null };
@@ -444,7 +447,7 @@ test("Attendance uses JST fiscal bounds, counts distinct students and scopes cor
     day,
     studentNumber: "01234",
     userId: other,
-    discordName: "example",
+    serverNickname: "example",
     method: "code",
     registeredAt: timestamp,
   };
@@ -467,6 +470,7 @@ test("Attendance uses JST fiscal bounds, counts distinct students and scopes cor
   const moved = await (await write(edit)).json();
   assert.equal(moved.day, start);
   assert.equal(moved.rows[0].method, "code");
+  assert.equal(moved.rows[0].serverNickname, "example");
   assert.equal(moved.rows[0].registeredAt, timestamp);
   const summary = await (await write({ kind: "add", studentNumber: "01235", userId: null })).json();
   assert.equal(summary.total, 2);
@@ -496,7 +500,7 @@ async function readBook(response) {
   const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
   const xml = (path) => strFromU8(files["xl/" + path + ".xml"]);
   const strings = xml("sharedStrings");
-  assert.doesNotMatch(strings, /private-code|10000000000000000[1-9]/);
+  assert.doesNotMatch(strings, /private-code|10000000000000000[124-9]/);
   return { strings, book: xml("workbook"), sheet: xml("worksheets/sheet1"), xml };
 }
 
@@ -509,22 +513,25 @@ test("Daily workbook keeps student numbers and formula-like names as text, witho
     registeredAt: "2026-04-01T23:59:50.000+09:00",
     studentNumber: "00123",
     userId: other,
-    discordName: "=1+2",
+    serverNickname: "=1+2",
     method: "code",
   };
   await db.attendanceRecord.createMany({
-    data: [record, { ...record, day: "2026-04-02", discordName: "another-day" }],
+    data: [record, { ...record, day: "2026-04-02", serverNickname: "another-day", userId: messageId }],
   });
   const { strings, book, sheet } = await readBook(await download(daily));
   assert.match(book, /日別出席リスト/);
   assert.doesNotMatch(book, /年度集計/);
   assert.match(strings, /00123/);
+  assert.ok(strings.includes(other));
+  assert.match(strings, /DiscordアカウントID.*サーバーニックネーム/);
   assert.match(strings, /=1\+2/);
   assert.doesNotMatch(strings, /another-day/);
   assert.doesNotMatch(sheet, /<f[ >]/);
   assert.match(sheet, /<c r="B4"[^>]*t="s"/);
   assert.match(sheet, /<c r="C4"[^>]*t="s"/);
-  const serial = Number(sheet.match(/<c r="D4"[^>]*><v>([^<]+)</)[1]);
+  assert.match(sheet, /<c r="D4"[^>]*t="s"/);
+  const serial = Number(sheet.match(/<c r="E4"[^>]*><v>([^<]+)</)[1]);
   assert.equal(Math.round((serial - 25569) * 86400), Date.parse("2026-04-01T23:59:50Z") / 1000);
 });
 
@@ -543,10 +550,10 @@ test("Annual workbook isolates guild and fiscal year, including zero-attendance 
   await db.attendanceRecord.createMany({
     data: [
       row,
-      { ...row, day: "2027-03-31", discordName: "latest", userId: other },
-      { ...row, day: "2026-03-31", discordName: "previous-year" },
-      { ...row, day: "2027-04-01", discordName: "next-year" },
-      { ...row, guildId: other, discordName: "other-server" },
+      { ...row, day: "2027-03-31", serverNickname: "latest", userId: other },
+      { ...row, day: "2026-03-31", serverNickname: "previous-year" },
+      { ...row, day: "2027-04-01", serverNickname: "next-year" },
+      { ...row, guildId: other, serverNickname: "other-server", userId: messageId },
     ],
   });
   const code = {
@@ -570,11 +577,14 @@ test("Annual workbook isolates guild and fiscal year, including zero-attendance 
   assert.match(strings, /04\/01.*01\/02.*03\/31※/);
   assert.match(strings, /latest/);
   assert.doesNotMatch(strings, /previous-year|next-year|other-server|11\/30/);
-  assert.match(sheet, /<c r="C4"[^>]*><v>2<\/v>/);
-  assert.match(sheet, /<c r="D4"[^>]*><v>1<\/v>/);
-  assert.match(sheet, /<c r="E4"[^>]*><v>0\.5<\/v>/);
-  assert.match(sheet, /<c r="F4".*<c r="H4"/);
-  assert.doesNotMatch(sheet, /r="G4"|r="A5"/);
+  assert.ok(strings.includes(other));
+  assert.match(sheet, /<c r="B4"[^>]*t="s"/);
+  assert.match(sheet, /<c r="C4"[^>]*t="s"/);
+  assert.match(sheet, /<c r="D4"[^>]*><v>2<\/v>/);
+  assert.match(sheet, /<c r="E4"[^>]*><v>1<\/v>/);
+  assert.match(sheet, /<c r="F4"[^>]*><v>0\.5<\/v>/);
+  assert.match(sheet, /<c r="G4".*<c r="I4"/);
+  assert.doesNotMatch(sheet, /r="H4"|r="A5"/);
   assert.match(xml("worksheets/sheet2"), /r="A5"/);
   assert.match(xml("styles"), /0\.0%/);
 });
@@ -589,7 +599,7 @@ test("Empty workbooks and manual-only years have no divide-by-zero or invented r
   const { strings, sheet } = await readBook(await download(annual));
   assert.match(strings, /03\/31※/);
   assert.match(strings, /—/);
-  assert.match(sheet, /<c r="E4"[^>]*t="s"/);
+  assert.match(sheet, /<c r="F4"[^>]*t="s"/);
   assert.doesNotMatch(sheet, /NaN|Infinity|#DIV/);
 });
 
@@ -882,4 +892,30 @@ test("An unsaved default never sends a DM and an explicit off persists through t
   move("2028-03-31T09:00:00Z");
   await tasks().tick();
   assert.equal(sent.length, 1);
+});
+
+test("Annual summary keeps the latest linked ID and nickname together, even when the nickname was removed", async (t) => {
+  const { enable, db, annual, download, read } = await exportSetup(t);
+  await enable();
+  const row = {
+    guildId, studentNumber: "00009", method: "manual", registeredAt: "2026-10-01T12:00:00.000+09:00",
+  };
+  const newestId = "1234567890123456789";
+  await db.attendanceRecord.createMany({ data: [
+    { ...row, day: "2026-04-01", userId: other, serverNickname: "前の名前" },
+    { ...row, day: "2026-05-01", userId: newestId, serverNickname: "" },
+    { ...row, day: "2026-06-01" },
+    { ...row, day: "2026-07-01", studentNumber: "00010", userId: other },
+  ] });
+  await keeper.execute("UPDATE AttendanceRecord SET discordName = 'old_username' WHERE studentNumber = '00010'");
+  const legacy = await (await read("2026-07-01")).json();
+  assert.equal(legacy.rows[0].serverNickname, null);
+  assert.doesNotMatch(JSON.stringify(legacy), /old_username|discordName/);
+  const { strings, sheet } = await readBook(await download(annual));
+  const values = Array.from(strings.matchAll(/<si><t[^>]*>(.*?)<\/t><\/si>/g), (m) => m[1]);
+  const cell = (ref) => values[Number(sheet.match(new RegExp('<c r="' + ref + '"[^>]*><v>([0-9]+)</v>'))[1])];
+  assert.equal(cell("B4"), newestId);
+  assert.equal(cell("C4"), "未設定");
+  assert.equal(cell("C5"), "未取得");
+  assert.doesNotMatch(strings, /old_username/);
 });

@@ -26,11 +26,11 @@ async function exportAttendance(db, guild, { actor, report }) {
   const where = { guildId: guild.id, day: annual ? { gte: start, lte: today } : report.day };
 
   return lock("attendance-export", async () => {
-    // One read snapshot for both sheets. Never select secrets or Discord IDs.
+    // One read snapshot for both sheets. Include participant IDs only, never issuer IDs or code secrets.
     const [records, dates] = await db.$transaction([
       db.attendanceRecord.findMany({
         where,
-        select: { day: true, studentNumber: true, discordName: true, registeredAt: true, method: true },
+        select: { day: true, studentNumber: true, userId: true, serverNickname: true, registeredAt: true, method: true },
         orderBy: [{ day: "asc" }, { studentNumber: "asc" }],
       }),
       db.attendanceCode.findMany({ where, select: { day: true }, orderBy: { day: "asc" } }),

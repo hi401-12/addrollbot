@@ -15,7 +15,7 @@ const actor = "100000000000000003";
 const userId = "100000000000000004";
 const second = "100000000000000005";
 const day = "2027-03-31";
-const entry = { guildId, userId, discordName: "Sample", studentNumber: "01234", code: "000123" };
+const entry = { guildId, userId, serverNickname: "Sample", studentNumber: "01234", code: "000123" };
 const accepted = "出席を受け付けました";
 const duplicate = "本日はすでに出席登録されています";
 const taken = "この学籍番号は登録済みです。主催者に確認してください";
@@ -29,6 +29,7 @@ test.before(async () => {
   await keeper.executeMultiple(migration("202612190001_init"));
   await keeper.executeMultiple(migration("202612260001_attendance"));
   await keeper.executeMultiple(migration("202612260002_reminder_preference"));
+  await keeper.executeMultiple(migration("202612260003_attendance_nickname"));
 });
 test.after(() => keeper?.close());
 
@@ -87,7 +88,7 @@ test("Full-width digits, leading zeros, JST timestamp and keyed code storage", a
   const record = await db.attendanceRecord.findFirst();
   assert.equal(record.studentNumber, "01234");
   assert.equal(record.method, "code");
-  assert.equal(record.discordName, "Sample");
+  assert.equal(record.serverNickname, "Sample");
   assert.equal(record.registeredAt, row.registeredAt);
   assert.equal(await db.history.count(), 0);
 });
@@ -248,4 +249,24 @@ test("The preference migration keeps previous opt-ins and their delivery day wit
   assert.equal(rows[0].enabled, 1);
   assert.equal(rows[0].lastSentDay, "2027-03-25");
   assert.equal((await c.execute("PRAGMA foreign_key_check")).rows.length, 0);
+});
+
+test("Nickname migration keeps account IDs and never reuses a historical username as a nickname", async (t) => {
+  const c = createClient({ url: "file::memory:" });
+  t.after(() => c.close());
+  for (const name of ["202612190001_init", "202612260001_attendance", "202612260002_reminder_preference"]) {
+    await c.executeMultiple(migration(name));
+  }
+  await c.executeMultiple(
+    "INSERT INTO Guild(id) VALUES ('g');" +
+    "INSERT INTO AttendanceRecord(guildId,day,userId,discordName,studentNumber,registeredAt,method) " +
+    "VALUES ('g','2026-12-26','1234567890123456789','old_username','00001','2026-12-26T14:00:00+09:00','code');",
+  );
+  await c.executeMultiple(migration("202612260003_attendance_nickname"));
+  const { rows } = await c.execute("SELECT * FROM AttendanceRecord");
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].userId, "1234567890123456789");
+  assert.equal(rows[0].serverNickname, null);
+  assert.equal(rows[0].studentNumber, "00001");
+  assert.equal((await c.execute("PRAGMA integrity_check")).rows[0][0], "ok");
 });

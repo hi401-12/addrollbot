@@ -81,15 +81,16 @@ model AttendanceCode {
 }
 
 model AttendanceRecord {
-  id            Int     @id @default(autoincrement())
-  guildId       String
-  day           String
-  userId        String?
-  discordName   String?
-  studentNumber String
-  registeredAt  String
-  method        String
-  guild         Guild   @relation(fields: [guildId], references: [id], onDelete: Restrict)
+  id             Int     @id @default(autoincrement())
+  guildId        String
+  day            String
+  userId         String?
+  discordName    String? @ignore // Legacy usernames. Never use as a server nickname.
+  serverNickname String?
+  studentNumber  String
+  registeredAt   String
+  method         String
+  guild          Guild   @relation(fields: [guildId], references: [id], onDelete: Restrict)
 
   // SQLite allows multiple NULL user IDs for manual entries.
   @@unique([guildId, day, userId])

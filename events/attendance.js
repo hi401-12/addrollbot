@@ -130,7 +130,8 @@ function attendanceListener(db, options) {
       const content = await service.submit({
         guildId: i.guildId,
         userId: i.user.id,
-        discordName: i.user.username,
+        // displayName falls back to the global name or username. Only use the guild nickname.
+        serverNickname: i.member?.nickname ?? "",
         panel: panelSource(i),
         studentNumber: i.fields.getTextInputValue("student"),
         code: i.fields.getTextInputValue("code"),

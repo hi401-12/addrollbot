@@ -2,6 +2,13 @@ import { z } from "zod";
 import { id } from "./contracts.mjs";
 
 export const attendanceDay = z.iso.date();
+// An empty string records a known absence. Older rows have no nickname snapshot.
+export function nicknameLabel(row) {
+  if (!row?.userId) return "未連携";
+  if (row.serverNickname == null) return "未取得";
+  return row.serverNickname || "未設定";
+}
+
 export function normalizeStudent(value) {
   return value.trim().replace(/[０-９]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
 }
