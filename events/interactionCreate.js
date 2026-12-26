@@ -2,6 +2,7 @@ const { botName } = require("../dashboard/lib/brand.mjs");
 const { MessageFlags, PermissionFlagsBits: P } = require("discord.js");
 const { menu } = require("../utils/createRoleMenu");
 const { settings, record } = require("../bot/db");
+const { attendanceListener, isAttendance } = require("./attendance");
 const { commands, answer } = require("../bot/commands");
 const { Problem, check, safeRole, lock, limiter } = require("../bot/common");
 
@@ -49,13 +50,15 @@ async function assign(db, guild, actor, grade) {
   return name + " を付与しました。";
 }
 
-function listener(db) {
+function listener(db, attendanceOptions) {
+  const attendance = attendanceListener(db, attendanceOptions);
   const selections = new Map();
   const allowed = limiter(30, 60000);
   const confirms = limiter(5, 60000);
   return async (interaction) => {
     const i = interaction;
     if (!i.inCachedGuild() || i.user.bot) return;
+    if (isAttendance(i)) return attendance(i);
     const actor = i.user.id;
     const guildId = i.guildId;
     const command = i.isChatInputCommand() && Object.hasOwn(commands, i.commandName);

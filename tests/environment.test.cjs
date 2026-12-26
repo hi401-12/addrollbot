@@ -15,9 +15,9 @@ test("Register missing global slash commands for servers only, once across resta
     fetch: async () => existing,
     create: async (command) => existing.push(command),
   };
-  assert.deepEqual(await ensureGlobalCommands(manager), ["ping", "help", "serverinfo"]);
+  assert.deepEqual(await ensureGlobalCommands(manager), ["ping", "help", "serverinfo", "attendance"]);
   assert.deepEqual(await ensureGlobalCommands(manager), []);
-  assert.equal(existing.length, 3);
+  assert.equal(existing.length, 4);
   for (const command of existing) {
     assert.equal(command.type, 1);
     assert.deepEqual(command.integrationTypes, [0]);
@@ -36,10 +36,10 @@ test("Keep existing commands and distinguish slash commands from user commands",
     create: async (command) => created.push(command.name),
   };
   await ensureGlobalCommands(manager);
-  assert.deepEqual(created, ["help", "serverinfo"]);
+  assert.deepEqual(created, ["help", "serverinfo", "attendance"]);
   manager.fetch = async () => { throw new Error("offline"); };
   await assert.rejects(ensureGlobalCommands(manager), /offline/);
-  assert.deepEqual(created, ["help", "serverinfo"]);
+  assert.deepEqual(created, ["help", "serverinfo", "attendance"]);
 });
 
 test("Legacy dashboard is closed and health checks remain available", async t => {

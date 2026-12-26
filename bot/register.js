@@ -1,16 +1,26 @@
 const { ApplicationCommandType, ApplicationIntegrationType, InteractionContextType } = require("discord.js");
 const { commands } = require("./commands");
+const { attendanceCommand } = require("./attendanceCommands");
+
+// Keep the public /help and per-guild switches separate from role-gated commands.
+function commandDefinitions() {
+  return [
+    ...Object.entries(commands).map(([name, description]) => ({
+      type: ApplicationCommandType.ChatInput, name, description,
+    })),
+    attendanceCommand.toJSON(),
+  ];
+}
 
 async function ensureGlobalCommands(manager) {
   // A bulk replacement would also remove commands managed outside this bot.
   const existing = await manager.fetch();
   const created = [];
-  for (const [name, description] of Object.entries(commands)) {
+  for (const definition of commandDefinitions()) {
+    const { name } = definition;
     if (existing.some((c) => c.type === ApplicationCommandType.ChatInput && c.name === name)) continue;
     await manager.create({
-      type: ApplicationCommandType.ChatInput,
-      name,
-      description,
+      ...definition,
       integrationTypes: [ApplicationIntegrationType.GuildInstall],
       contexts: [InteractionContextType.Guild],
     });
@@ -19,4 +29,4 @@ async function ensureGlobalCommands(manager) {
   return created;
 }
 
-module.exports = { ensureGlobalCommands };
+module.exports = { commandDefinitions, ensureGlobalCommands };

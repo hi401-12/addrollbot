@@ -5,6 +5,7 @@ import {
   Activity,
   ArrowRight,
   ChevronLeft,
+  ClipboardCheck,
   Circle,
   Hash,
   History,
@@ -19,6 +20,7 @@ import {
   Zap,
 } from "lucide-react";
 import { Brand, Logout } from "./Account";
+import { Attendance, OrganizerSettings } from "./Attendance";
 import Panels from "./Panels";
 import type { Change, Entry, Guild, Server as ServerInfo, Status } from "@/lib/types";
 
@@ -27,6 +29,7 @@ const tabs = [
   { name: "学年ロール", icon: PanelsTopLeft },
   { name: "コマンド", icon: Slash },
   { name: "操作ログ", icon: History },
+  { name: "出席管理", icon: ClipboardCheck },
 ];
 const commands = {
   ping: "Bot の応答速度を表示",
@@ -82,9 +85,19 @@ function HistoryList({ entries }: { entries: Entry[] }) {
     </div>
   );
 }
-export default function Dashboard({ guildId, user }: { guildId?: string; user: string }) {
-  const [tab, setTab] = useState(0);
+export default function Dashboard({
+  guildId,
+  user,
+  showAttendance,
+}: {
+  guildId?: string;
+  user: string;
+  showAttendance?: boolean;
+}) {
+  const [tab, setTab] = useState(showAttendance ? 4 : 0);
   const [guild, setGuild] = useState<Guild>();
+  const [attendanceOnly, setAttendanceOnly] = useState<{ id: string; name: string }>();
+  const [revision, setRevision] = useState(0);
   const [list, setList] = useState<ServerInfo[]>();
   const [status, setStatus] = useState<Status>();
   const [search, setSearch] = useState("");
@@ -113,6 +126,7 @@ export default function Dashboard({ guildId, user }: { guildId?: string; user: s
         if (!r.ok) {
           if (r.status === 401 || r.status === 403) {
             setGuild(undefined);
+            setAttendanceOnly(undefined);
             setList(undefined);
           }
           if (r.status >= 500) {
@@ -126,6 +140,9 @@ export default function Dashboard({ guildId, user }: { guildId?: string; user: s
         }
         setStatus(data.status);
         setGuild(data.guild);
+        setAttendanceOnly(data.attendanceOnly);
+        if (data.attendanceOnly) setTab(4);
+        setRevision((n) => n + 1);
         setList(data.guilds);
         if (op) setDone(true);
         return true;
@@ -150,6 +167,7 @@ export default function Dashboard({ guildId, user }: { guildId?: string; user: s
         const r = await fetch("/api/manage?status=1", { signal: ctrl.signal, cache: "no-store" });
         if (r.status === 401) {
           setGuild(undefined);
+          setAttendanceOnly(undefined);
           setList(undefined);
           setError("再ログインしてください。");
         }
@@ -199,27 +217,30 @@ export default function Dashboard({ guildId, user }: { guildId?: string; user: s
               サーバー選択
             </a>
             <p className="eyebrow">SERVER</p>
-            <strong>{guild?.name || "サーバー管理"}</strong>
+            <strong>{guild?.name || attendanceOnly?.name || "サーバー管理"}</strong>
             <nav>
-              {tabs.map(({ name, icon: Icon }, index) => (
-                <button
-                  key={name}
-                  aria-current={index === tab ? "page" : undefined}
-                  onClick={() => {
-                    setTab(index);
-                    setDone(false);
-                  }}
-                >
-                  <Icon size={18} />
-                  {name}
-                </button>
-              ))}
+              {tabs.map(
+                ({ name, icon: Icon }, index) =>
+                  (guild || (attendanceOnly && index === 4)) && (
+                    <button
+                      key={name}
+                      aria-current={index === tab ? "page" : undefined}
+                      onClick={() => {
+                        setTab(index);
+                        setDone(false);
+                      }}
+                    >
+                      <Icon size={18} />
+                      {name}
+                    </button>
+                  ),
+              )}
             </nav>
           </aside>
         )}
         <main className="content">
           <div className="row mb-5">
-            <StatusBar status={status} />
+            {attendanceOnly ? <span className="hint">主催者専用</span> : <StatusBar status={status} />}
             {update}
           </div>
           {error && (
@@ -227,12 +248,12 @@ export default function Dashboard({ guildId, user }: { guildId?: string; user: s
               {error}
             </div>
           )}
-          {done && (
+          {done && tab !== 4 && (
             <div role="status" className="toast">
               設定を保存しました
             </div>
           )}
-          {busy && !guild && !list && (
+          {busy && !guild && !attendanceOnly && !list && (
             <p className="hint flex gap-2">
               <LoaderCircle className="animate-spin" size={20} />
               サーバー情報を取得中
@@ -241,7 +262,9 @@ export default function Dashboard({ guildId, user }: { guildId?: string; user: s
           {!guildId && filtered && (
             <>
               <h1>サーバーを選択</h1>
-              <p className="hint">管理権限があり、{botName} が参加しているサーバーです。</p>
+              <p className="hint">
+                {botName} が参加し、あなたが管理権限または主催者ロールを持つサーバーです。
+              </p>
               <div className="search">
                 <Search size={18} />
                 <input
@@ -261,7 +284,11 @@ export default function Dashboard({ guildId, user }: { guildId?: string; user: s
                     )}
                     <div>
                       <h3>{s.name}</h3>
-                      <small>メンバー {s.members.toLocaleString("ja-JP")}人</small>
+                      <small>
+                        {s.attendanceOnly
+                          ? "出席管理のみ"
+                          : "メンバー " + s.members.toLocaleString("ja-JP") + "人"}
+                      </small>
                     </div>
                     <ArrowRight size={20} />
                   </a>
@@ -282,7 +309,7 @@ export default function Dashboard({ guildId, user }: { guildId?: string; user: s
                 <p className="eyebrow">{guild.name}</p>
                 <h1>{tabs[tab].name}</h1>
               </div>
-              {!guild.canManageRoles && (
+              {tab !== 4 && !guild.canManageRoles && (
                 <div className="warning">Bot に「ロールの管理」権限を付与してください。</div>
               )}
               {tab === 0 && (
@@ -355,6 +382,31 @@ export default function Dashboard({ guildId, user }: { guildId?: string; user: s
                   <p className="hint">直近50件まで表示・日本時間</p>
                   <HistoryList entries={guild.history} />
                 </section>
+              )}
+            </>
+          )}
+          {tab === 4 && guildId && (guild || attendanceOnly) && (
+            <>
+              {attendanceOnly && (
+                <div className="heading">
+                  <p className="eyebrow">{attendanceOnly.name}</p>
+                  <h1>出席管理</h1>
+                </div>
+              )}
+              {guild && (
+                <OrganizerSettings
+                  done={done}
+                  key={guild.organizerRoles
+                    .filter((r) => r.selected)
+                    .map((r) => r.id)
+                    .join(",")}
+                  guild={guild}
+                  busy={busy}
+                  save={load}
+                />
+              )}
+              {(attendanceOnly || guild?.canViewAttendance) && (
+                <Attendance key={guildId} guildId={guildId} revision={revision} />
               )}
             </>
           )}

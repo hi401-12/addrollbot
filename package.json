@@ -8,7 +8,7 @@
     "dev": "npm --prefix dashboard run dev",
     "build:web": "npm --prefix dashboard run build",
     "typecheck": "npm --prefix dashboard run typecheck",
-    "test": "node --test tests/environment.test.cjs tests/integration.test.cjs",
+    "test": "node --test tests/environment.test.cjs tests/integration.test.cjs tests/attendance.test.cjs tests/attendanceDiscord.test.cjs",
     "db:setup": "prisma generate && prisma migrate deploy",
     "bot": "node index.js",
     "register": "node scripts/register.js",
@@ -26,9 +26,11 @@
     "discord.js": "^14.26.4",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "write-excel-file": "4.1.23",
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "fflate": "0.8.4",
     "prisma": "7.10.1"
   },
   "private": true,

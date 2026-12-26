@@ -33,6 +33,8 @@ if (
   console.error("Bot と Web の環境変数を確認してください。");
   process.exit(1);
 }
+// Only the public origin is needed for dashboard links in opted-in reminders.
+botEnv.DASHBOARD_ORIGIN = URL.parse(webEnv.AUTH_URL)?.origin || "";
 const result = spawnSync(
   process.execPath,
   [require.resolve("prisma/build/index.js"), "migrate", "deploy"],
