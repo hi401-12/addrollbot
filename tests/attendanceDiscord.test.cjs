@@ -75,7 +75,7 @@ async function setup(t) {
   async function invoke(type, actor, extra) {
     const calls = [];
     const i = {
-      guildId, guild, client: { user: me }, createdAt: now, user: { id: actor, username: "sample" },
+      guildId, guild, client: { user: me }, createdAt: now, user: { id: actor, username: "sample", globalName: "プロフィール名" },
       member: { nickname: "会場の名前", displayName: "global-name" },
       inCachedGuild: () => true,
       isChatInputCommand: () => type === "command",
@@ -392,7 +392,7 @@ test("An organizer can confirm in Discord, export check-ins, receive a reminder 
   assert.equal((await overview()).reminderSaved, true);
 });
 
-test("Checking in without a guild nickname uses the ID and never a username or display name", async (t) => {
+test("Check-in falls back to the Discord profile name when the guild nickname is absent", async (t) => {
   const { db, command, posted, submit } = await setup(t);
   await command("panel", first);
   await command("code", "012345");
@@ -400,6 +400,21 @@ test("Checking in without a guild nickname uses the ID and never a username or d
   assert.match(result.content, /受け付けました/);
   const row = await db.attendanceRecord.findFirst();
   assert.equal(row.userId, student);
+  assert.equal(row.serverNickname, "プロフィール名");
+  assert.doesNotMatch(JSON.stringify(row), /sample/);
+});
+
+test("When both nicknames are absent, keep the ID without copying the username", async (t) => {
+  const { db, command, posted, submit } = await setup(t);
+  await command("panel", first);
+  await command("code", "012345");
+  const result = await submit(posted[0], "012345", {
+    member: { nickname: null, displayName: "sample" },
+    user: { id: student, globalName: null, username: "sample" },
+  });
+  assert.match(result.content, /受け付けました/);
+  const row = await db.attendanceRecord.findFirst();
+  assert.equal(row.userId, student);
   assert.equal(row.serverNickname, "");
-  assert.doesNotMatch(JSON.stringify(row), /sample|global/);
+  assert.doesNotMatch(JSON.stringify(row), /sample/);
 });

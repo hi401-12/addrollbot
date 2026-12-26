@@ -21,6 +21,11 @@ function normalizeDigits(value) {
   return value.trim().replace(/[０-９]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
 }
 
+// Discord's displayName may fall back to the username. Only capture explicit names.
+function attendanceNickname(member, user = member?.user) {
+  return member?.nickname || user?.globalName || "";
+}
+
 function validateIds(guildId, userId) {
   check(id.safeParse(guildId).success && id.safeParse(userId).success, "サーバーまたはユーザーが不正です。");
 }
@@ -121,4 +126,4 @@ function createAttendance(db, { secret = process.env.INTERNAL_API_SECRET, now = 
 
   return { setCode, unlock, submit };
 }
-module.exports = { createAttendance, normalizeDigits, checkPanel };
+module.exports = { attendanceNickname, createAttendance, normalizeDigits, checkPanel };

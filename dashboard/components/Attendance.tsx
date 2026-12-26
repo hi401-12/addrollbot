@@ -416,7 +416,6 @@ export function Attendance({ guildId, revision }: { guildId: string; revision: n
     data?.rows.filter(
       (r) =>
         r.studentNumber.includes(term) ||
-        r.userId?.includes(term) ||
         normalizeStudent(r.serverNickname ?? "").toLowerCase().includes(term),
     ) ?? [];
   const manual = data?.rows.filter((r) => r.method === "manual").length ?? 0;
@@ -572,9 +571,9 @@ export function Attendance({ guildId, revision }: { guildId: string; revision: n
               <div className="search">
                 <Search size={17} />
                 <input
-                  aria-label="学籍番号・ID・ニックネームで検索"
+                  aria-label="学籍番号・ニックネームで検索"
                   value={search}
-                  placeholder="学籍番号・ID・ニックネームで検索"
+                  placeholder="学籍番号・ニックネームで検索"
                   onChange={(e) => setSearch(e.target.value)}
                   autoComplete="off"
                 />
@@ -585,7 +584,7 @@ export function Attendance({ guildId, revision }: { guildId: string; revision: n
                 <thead>
                   <tr>
                     <th>学籍番号</th>
-                    <th>サーバーニックネーム / Discord ID</th>
+                    <th>ニックネーム</th>
                     <th>登録日時</th>
                     <th>方法</th>
                     <th className="text-right">操作</th>
@@ -599,7 +598,6 @@ export function Attendance({ guildId, revision }: { guildId: string; revision: n
                       </td>
                       <td>
                         <bdi>{nicknameLabel(r)}</bdi>
-                        {r.userId && <small className="account-id">ID {r.userId}</small>}
                       </td>
                       <td>
                         <time dateTime={r.registeredAt}>

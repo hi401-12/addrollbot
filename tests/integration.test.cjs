@@ -336,7 +336,7 @@ async function attendanceSetup(t) {
   guild.members.fetch = async ({ user, force }) => {
     assert.equal(force, true);
     if (user === actor) return member;
-    if (user === other) return { id: user, nickname: "会場係", user: { username: "participant", bot: false } };
+    if (user === other) return { id: user, nickname: "会場係", user: { username: "participant", globalName: "プロフィール名", bot: false } };
     if (user === channelId) return { id: user, user: { bot: true } };
     throw Object.assign(new Error("Unknown Member"), { code: 10007 });
   };
@@ -436,6 +436,27 @@ test("Roster validates manual input, preserves leading zeros and prevents duplic
   assert.doesNotMatch(JSON.stringify(await db.history.findMany()), /00123|00456|participant/);
 });
 
+test("Manual linking stores the profile name and ID when no guild nickname is set", async (t) => {
+  const { guild, enable, add, db, write } = await attendanceSetup(t);
+  await enable();
+  const fetch = guild.members.fetch;
+  guild.members.fetch = async (options) => {
+    const member = await fetch(options);
+    return options.user === other ? { ...member, nickname: null } : member;
+  };
+  const roster = await (await add("01001", other)).json();
+  assert.equal(roster.rows[0].serverNickname, "プロフィール名");
+  assert.equal(roster.rows[0].userId, other);
+  const op = { kind: "edit", previous: snapshot(roster.rows[0]), newDay: roster.day, studentNumber: "01001" };
+  const unlinked = await (await write({ ...op, userId: null })).json();
+  assert.equal(unlinked.rows[0].serverNickname, null);
+  const linked = await write({ ...op, previous: snapshot(unlinked.rows[0]), userId: other });
+  assert.equal(linked.status, 200);
+  const record = await db.attendanceRecord.findFirst();
+  assert.equal(record.userId, other);
+  assert.equal(record.serverNickname, "プロフィール名");
+});
+
 test("Attendance uses JST fiscal bounds, counts distinct students and scopes corrections by server and date", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-04-01T15:01:00Z") });
   const { enable, read, write, db } = await attendanceSetup(t);
@@ -524,7 +545,7 @@ test("Daily workbook keeps student numbers and formula-like names as text, witho
   assert.doesNotMatch(book, /年度集計/);
   assert.match(strings, /00123/);
   assert.ok(strings.includes(other));
-  assert.match(strings, /DiscordアカウントID.*サーバーニックネーム/);
+  assert.match(strings, /DiscordアカウントID.*ニックネーム/);
   assert.match(strings, /=1\+2/);
   assert.doesNotMatch(strings, /another-day/);
   assert.doesNotMatch(sheet, /<f[ >]/);

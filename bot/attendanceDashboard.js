@@ -1,5 +1,6 @@
 const { check, lock } = require("./common");
 const { japanTime } = require("../utils/japanTime");
+const { attendanceNickname } = require("./attendance");
 const { setReminder } = require("./attendanceYear");
 const { authorizeOrganizer } = require("./attendanceAdmin");
 
@@ -61,7 +62,7 @@ async function updateRecord(db, guild, day, op, timestamp) {
       member?.id === op.userId && !member.user.bot,
       "このサーバーの参加者のユーザーIDを入力してください。",
     );
-    serverNickname = member.nickname ?? "";
+    serverNickname = attendanceNickname(member);
   }
   const data = { studentNumber: op.studentNumber, userId: op.userId, serverNickname };
   try {
