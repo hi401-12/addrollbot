@@ -32,6 +32,7 @@ async function database(t) {
   // このファイルのテストは順番に実行し、毎回テスト用の行だけを初期化する。
   await keeper.executeMultiple(`
     DELETE FROM "AttendanceOrganizer";
+    DELETE FROM "AttendanceRecord";
     DELETE FROM "Panel";
     DELETE FROM "GradeRole";
     DELETE FROM "History";
@@ -314,4 +315,158 @@ test("Selections remain separate by user and message. A completed choice creates
   assert.match(replies.at(-1), /無効/);
   assert.equal(panelFlags.length, replies.length);
   assert.ok(panelFlags.every((flags) => flags === MessageFlags.Ephemeral));
+});
+
+const { japanTime } = require("../utils/japanTime");
+const organizerId = "100000000000000009";
+async function attendanceSetup(t) {
+  const ctx = await setup(t);
+  const { guild, data, member, send, edit } = ctx;
+  const role = { id: organizerId, name: "主催者", permissions: "0" };
+  const extra = { id: other, name: "顧問", permissions: "0" };
+  data.roles.push(role, extra);
+  guild.roles.cache.set(role.id, role).set(extra.id, extra);
+  guild.roles.fetch = async () => guild.roles.cache;
+  guild.members.fetch = async ({ user, force }) => {
+    assert.equal(force, true);
+    if (user === actor) return member;
+    if (user === other) return { id: user, user: { username: "participant", bot: false } };
+    if (user === channelId) return { id: user, user: { bot: true } };
+    throw Object.assign(new Error("Unknown Member"), { code: 10007 });
+  };
+  const configure = (roleIds) => edit({ kind: "organizers", roleIds });
+  const read = (day) => send({ kind: "attendance", guildId, day });
+  const write = (op, day = japanTime().day) => send({ kind: "attendanceWrite", guildId, day, op });
+  const add = (studentNumber, userId = null) => write({ kind: "add", studentNumber, userId });
+  const enable = async () => {
+    member.roles.cache.set(role.id, role);
+    const res = await configure([role.id, extra.id]);
+    assert.equal(res.status, 200);
+    return (await res.json()).guild;
+  };
+  return { ...ctx, role, configure, enable, read, write, add };
+}
+
+test("Managers configure multiple roles but even the owner needs one to see attendance", async (t) => {
+  const { data, configure, read, add, enable, member, send, db } = await attendanceSetup(t);
+  data.owner_id = actor;
+  data.roles.push(
+    { id: channelId, name: "123回生", permissions: "0" },
+    { id: messageId, name: "管理対象", managed: true, permissions: "0" },
+  );
+  assert.equal((await read()).status, 403);
+  const overview = await enable();
+  assert.equal(overview.canViewAttendance, true);
+  assert.deepEqual(
+    overview.organizerRoles.map((r) => r.id),
+    [organizerId, other],
+  );
+  for (const bad of [[guildId], [channelId], [messageId], [actor], [other, other]]) {
+    assert.equal((await configure(bad)).status, 400);
+  }
+  assert.equal(await db.attendanceOrganizer.count(), 2);
+  member.roles.cache.clear();
+  const view = await (await send({ kind: "view", guildId })).json();
+  assert.equal(view.guild.canViewAttendance, false);
+  assert.equal((await read()).status, 403);
+  assert.equal((await add("00123")).status, 403);
+  assert.equal((await configure([])).status, 200);
+  assert.equal(await db.attendanceOrganizer.count(), 0);
+});
+
+test("Organizer-only view is isolated and revoking a role blocks both reads and writes", async (t) => {
+  const { data, enable, member, send, read, add, configure, db } = await attendanceSetup(t);
+  await enable();
+  data.roles[0].permissions = "0";
+  const list = async () =>
+    (await (await send({ kind: "list", ids: [], others: [guildId, other] })).json()).guilds;
+  assert.equal((await list())[0].attendanceOnly, true);
+  const view = await send({ kind: "organizerView", guildId });
+  assert.deepEqual(await view.json(), { attendanceOnly: { id: guildId, name: "テスト" } });
+  assert.equal((await send({ kind: "view", guildId })).status, 403);
+  assert.equal((await configure([])).status, 403);
+  assert.equal((await send({ kind: "attendance", guildId: other })).status, 403);
+  assert.equal((await read()).status, 200);
+  assert.equal((await add("12345")).status, 200);
+  member.roles.cache.clear();
+  assert.deepEqual(await list(), []);
+  assert.equal((await read()).status, 403);
+  assert.equal((await add("23456")).status, 403);
+  assert.equal(await db.attendanceRecord.count(), 1);
+});
+
+const snapshot = ({ id, studentNumber, userId }) => ({ id, studentNumber, userId });
+test("Roster validates manual input, preserves leading zeros and prevents duplicate and stale writes", async (t) => {
+  const { enable, read, add, write, db } = await attendanceSetup(t);
+  await enable();
+  const { day, timestamp } = japanTime();
+  assert.equal((await add("1234")).status, 400);
+  assert.equal((await add("12345", messageId)).status, 400);
+  assert.equal((await add("12345", channelId)).status, 400);
+  const result = await add(" ００１２３ ");
+  assert.match(result.headers.get("cache-control"), /no-store/);
+  const first = await result.json();
+  assert.equal(first.day, day);
+  assert.equal(first.rows[0].studentNumber, "00123");
+  assert.equal(first.rows[0].method, "manual");
+  assert.equal(first.rows[0].userId, null);
+  assert.equal(first.rows[0].registeredAt.slice(-6), timestamp.slice(-6));
+  assert.equal((await add("00123")).status, 409);
+  const second = await (await add("12345", other)).json();
+  assert.equal(second.rows[1].discordName, "participant");
+  assert.equal((await add("34567", other)).status, 409);
+  const previous = snapshot(first.rows[0]);
+  const op = { kind: "edit", previous, newDay: day, studentNumber: "12345", userId: null };
+  assert.equal((await write(op)).status, 409);
+  const updated = await (await write({ ...op, studentNumber: "00456" })).json();
+  assert.equal(updated.rows[0].registeredAt, first.rows[0].registeredAt);
+  assert.equal(updated.total, 2);
+  assert.equal(updated.unique, 2);
+  assert.equal((await write({ kind: "cancel", previous })).status, 412);
+  assert.equal((await write({ kind: "cancel", previous: snapshot(updated.rows[0]) })).status, 200);
+  assert.equal((await (await read()).json()).rows.length, 1);
+  assert.doesNotMatch(JSON.stringify(await db.history.findMany()), /00123|00456|participant/);
+});
+
+test("Attendance uses JST fiscal bounds, counts distinct students and scopes corrections by server and date", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-04-01T15:01:00Z") });
+  const { enable, read, write, db } = await attendanceSetup(t);
+  await enable();
+  const { day, timestamp } = japanTime();
+  const start = "2026-04-01";
+  const record = {
+    guildId,
+    day,
+    studentNumber: "01234",
+    userId: other,
+    discordName: "example",
+    method: "code",
+    registeredAt: timestamp,
+  };
+  await settings(db, other);
+  await db.attendanceRecord.createMany({
+    data: [record, { ...record, day: "2026-03-31" }, { ...record, guildId: other }],
+  });
+  const today = await (await read()).json();
+  assert.equal(today.start, start);
+  assert.equal(today.day, "2026-04-02");
+  assert.equal(today.total, 1);
+  assert.equal(today.rows.length, 1);
+  for (const invalid of ["2026-03-31", "2026-04-03", "2026-02-30"])
+    assert.equal((await read(invalid)).status, 400);
+  const previous = snapshot(today.rows[0]);
+  const edit = { kind: "edit", previous, newDay: start, studentNumber: "01235", userId: other };
+  assert.equal((await write(edit, start)).status, 412);
+  assert.equal((await write({ ...edit, userId: null })).status, 400);
+  assert.equal((await write({ ...edit, newDay: "2026-03-31" })).status, 400);
+  const moved = await (await write(edit)).json();
+  assert.equal(moved.day, start);
+  assert.equal(moved.rows[0].method, "code");
+  assert.equal(moved.rows[0].registeredAt, timestamp);
+  const summary = await (await write({ kind: "add", studentNumber: "01235", userId: null })).json();
+  assert.equal(summary.total, 2);
+  assert.equal(summary.unique, 1);
+  const foreign = await db.attendanceRecord.findFirst({ where: { guildId: other } });
+  assert.equal((await write({ kind: "cancel", previous: snapshot(foreign) })).status, 412);
+  assert.equal(await db.attendanceRecord.count({ where: { guildId: other } }), 1);
 });

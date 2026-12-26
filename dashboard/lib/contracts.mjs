@@ -10,6 +10,10 @@ export const design = z.strictObject({
 });
 export const change = z.discriminatedUnion("kind", [
   z.strictObject({
+    kind: z.literal("organizers"),
+    roleIds: z.array(id).max(250).refine((ids) => new Set(ids).size === ids.length),
+  }),
+  z.strictObject({
     kind: z.literal("command"),
     name: z.enum(["ping", "help", "serverinfo"]),
     value: z.boolean(),

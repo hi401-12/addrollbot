@@ -1,0 +1,275 @@
+.organizer {
+  margin-bottom: 20px;
+  padding-block: 17px;
+}
+.organizer summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.organizer summary::-webkit-details-marker {
+  display: none;
+}
+.organizer summary span:first-child svg,
+.attendance-stats svg {
+  color: var(--purple);
+}
+.organizer details[open] summary span:last-child svg {
+  transform: rotate(180deg);
+}
+.organizer .search {
+  margin: 14px 0;
+}
+.role-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 8px;
+  max-height: 260px;
+  overflow: auto;
+}
+.role-checks label {
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  padding: 10px 12px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.role-checks input {
+  flex-shrink: 0;
+}
+.role-checks label:has(:checked) {
+  background: #302c55;
+  border-color: #8376e5;
+}
+.attendance {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+}
+.attendance .saved,
+.attendance-stats h3,
+.date-controls,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.attendance .saved {
+  color: #65dfba;
+}
+.attendance-tools {
+  flex-wrap: wrap;
+}
+.date-controls input {
+  color-scheme: dark;
+  min-width: 0;
+  max-width: 100%;
+  background: var(--panel);
+  border-radius: 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--edge);
+  height: 40px;
+}
+.date-controls .secondary {
+  min-height: 40px;
+  padding: 5px 13px;
+}
+.attendance-stats {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.attendance-stats .card {
+  padding-block: 16px;
+}
+.attendance-stats h3 {
+  color: #d3d7ed;
+  font-size: 15px;
+}
+.attendance-stats strong {
+  font-size: 26px;
+  line-height: 1.25;
+}
+.attendance-stats small {
+  font-weight: 500;
+}
+.roster-top {
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.roster-top .search {
+  margin: 0;
+  width: 275px;
+  max-width: 100%;
+  font-size: 14px;
+}
+.roster-top input,
+.organizer .search input {
+  min-width: 0;
+}
+.roster table {
+  width: 100%;
+  text-align: left;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.roster th {
+  font-weight: 500;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 10px 5px;
+  background: #161926;
+  white-space: nowrap;
+}
+.roster th:first-child {
+  padding-left: 10px;
+  border-radius: 8px 0 0 8px;
+}
+.roster th:last-child {
+  padding-right: 10px;
+  border-radius: 0 8px 8px 0;
+}
+.roster td {
+  padding: 12px 5px;
+}
+.roster td:first-child {
+  padding-left: 10px;
+  letter-spacing: 0.05em;
+}
+.roster td:nth-child(2) {
+  max-width: 200px;
+}
+.roster tbody tr + tr {
+  border-top: 1px solid var(--edge);
+}
+.roster tbody tr:last-child td {
+  padding-bottom: 0;
+}
+.roster .method {
+  border-radius: 7px;
+  background: #203d3c;
+  color: #77e2be;
+  padding: 4px 8px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.roster .manual {
+  background: #342f59;
+  color: #ccc2ff;
+}
+.roster .actions {
+  justify-content: flex-end;
+}
+.attendance-dialog {
+  margin: auto;
+  max-width: min(440px, 92vw);
+  width: 100%;
+  color: #f2f3fc;
+}
+.attendance-dialog::backdrop {
+  background: #050610bb;
+  backdrop-filter: blur(3px);
+}
+.attendance-dialog .remove {
+  background: #bd3652;
+}
+.attendance-dialog label {
+  min-width: 0;
+}
+@container (max-width:650px) {
+  .roster thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .roster table,
+  .roster tbody {
+    display: block;
+  }
+  .roster tbody tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px 10px;
+    align-items: center;
+    padding: 14px 0;
+  }
+  .roster tbody tr:last-child {
+    padding-bottom: 0;
+  }
+  .roster td,
+  .roster td:first-child {
+    padding: 0;
+  }
+  .roster td:nth-child(2) {
+    grid-area: 1/2/2/4;
+    max-width: none;
+  }
+  .roster td:nth-child(3) {
+    grid-area: 2/1/3/3;
+  }
+  .roster td:nth-child(4) {
+    grid-area: 3/1/4/3;
+  }
+  .roster td:last-child {
+    grid-area: 2/3/4/4;
+  }
+  .roster-top .search {
+    width: 100%;
+    max-width: none;
+  }
+  .attendance-stats {
+    gap: 10px;
+  }
+  .attendance-stats .card {
+    padding: 14px;
+  }
+  .attendance-stats .row {
+    flex-direction: column;
+    align-items: start;
+    gap: 6px;
+  }
+  .attendance-stats .hint {
+    font-size: 12px;
+  }
+  .attendance-stats h3 {
+    font-size: 14px;
+  }
+}
+@container (max-width:495px) {
+  .attendance-tools .primary,
+  .date-controls {
+    width: 100%;
+  }
+  .date-controls {
+    gap: 5px;
+  }
+  .date-controls input {
+    flex: 1;
+    padding-inline: 6px;
+    font-size: 14px;
+  }
+  .date-controls .secondary {
+    padding-inline: 9px;
+  }
+  .attendance-dialog input {
+    font-size: 16px;
+  }
+  .attendance-stats .card {
+    padding: 12px;
+  }
+}
+@media (max-width: 380px) {
+  .organizer summary {
+    font-size: 13px;
+  }
+  .organizer summary small {
+    font-size: 11px;
+  }
+  nav button {
+    font-size: 11px;
+  }
+}

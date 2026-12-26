@@ -37,7 +37,7 @@ export function Login({ configured }: { configured: boolean }) {
           ひとつの画面で。
         </h1>
         <p className="intro">
-          学年ロールの配布からコマンドの設定、操作履歴の確認まで。管理するサーバーごとに設定を保存できます。
+          学年ロールの配布やコマンドの設定、出席の確認ができます。主催者は出席管理だけでも利用できます。
         </p>
         <button
           className="primary"
@@ -49,7 +49,7 @@ export function Login({ configured }: { configured: boolean }) {
         <p className="footnote">
           <ShieldCheck size={17} />
           {configured
-            ? "サーバーを管理できるアカウントでログインしてください。"
+            ? "サーバー管理権限か主催者ロールを持つアカウントでログインしてください。"
             : "dashboard/.env.local に Discord の ID と Secret を設定してください。"}
         </p>
       </div>
