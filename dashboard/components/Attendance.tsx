@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Bell,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -327,8 +328,14 @@ export function Attendance({ guildId, revision }: { guildId: string; revision: n
         selectedDay.current = result.day;
         setData(result);
         setAction(undefined);
-        setSearch("");
-        if (op) setNotice(success[op.kind]);
+        if (op?.kind === "reminder") {
+          setNotice(
+            op.enabled ? "年度末のDM通知をオンにしました。" : "年度末のDM通知をオフにしました。",
+          );
+        } else {
+          setSearch("");
+          if (op) setNotice(success[op.kind]);
+        }
       } catch {
         if (!signal.aborted) setError("通信に失敗しました。再度操作する前に画面を更新してください。");
       } finally {
@@ -505,6 +512,31 @@ export function Attendance({ guildId, revision }: { guildId: string; revision: n
             Excel
             には検索条件にかかわらず、対象期間の全員が含まれます。出席率はコード発行日のみで計算します。
           </p>
+          <section className="card reminder-settings">
+            <div className="row">
+              <h3 id="reminder-label">
+                <Bell size={17} />
+                年度末のDM通知
+              </h3>
+              <button
+                type="button"
+                role="switch"
+                className="switch"
+                aria-labelledby="reminder-label"
+                aria-describedby="reminder-info"
+                aria-checked={data.reminder}
+                disabled={busy}
+                onClick={() => load(data.day, { kind: "reminder", enabled: !data.reminder })}
+              />
+            </div>
+            <p className="hint" id="reminder-info">
+              毎年3月25日と31日の18時（日本時間）に、このサーバーの保存案内をあなたのDMに送ります。次の通知から有効です。
+            </p>
+            <p className="hint">
+              <strong>{Number(data.start.slice(0, 4)) + 1}年4月1日 0時</strong>{" "}
+              に今年度の出席記録を削除します。必要な場合は前日までに年度別 Excel を保存してください。
+            </p>
+          </section>
           <section className="card roster" aria-busy={busy}>
             <div className="row roster-top">
               <div>

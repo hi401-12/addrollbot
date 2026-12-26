@@ -85,8 +85,16 @@ function HistoryList({ entries }: { entries: Entry[] }) {
     </div>
   );
 }
-export default function Dashboard({ guildId, user }: { guildId?: string; user: string }) {
-  const [tab, setTab] = useState(0);
+export default function Dashboard({
+  guildId,
+  user,
+  showAttendance,
+}: {
+  guildId?: string;
+  user: string;
+  showAttendance?: boolean;
+}) {
+  const [tab, setTab] = useState(showAttendance ? 4 : 0);
   const [guild, setGuild] = useState<Guild>();
   const [attendanceOnly, setAttendanceOnly] = useState<{ id: string; name: string }>();
   const [revision, setRevision] = useState(0);

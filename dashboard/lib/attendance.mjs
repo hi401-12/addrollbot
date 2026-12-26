@@ -16,6 +16,7 @@ const fields = {
 // Reject stale edits if a second organizer has already changed the selected row.
 const previous = z.strictObject({ id: z.int().positive(), ...fields });
 export const attendanceChange = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("reminder"), enabled: z.boolean() }),
   z.strictObject({ kind: z.literal("add"), ...fields }),
   z.strictObject({ kind: z.literal("edit"), previous, ...fields, newDay: attendanceDay }),
   z.strictObject({ kind: z.literal("cancel"), previous }),

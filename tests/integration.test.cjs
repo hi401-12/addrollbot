@@ -32,6 +32,9 @@ async function database(t) {
   // このファイルのテストは順番に実行し、毎回テスト用の行だけを初期化する。
   await keeper.executeMultiple(`
     DELETE FROM "AttendanceOrganizer";
+    DELETE FROM "AttendanceReminder";
+    DELETE FROM "AttendanceAttempt";
+    DELETE FROM "AttendancePanel";
     DELETE FROM "AttendanceRecord";
     DELETE FROM "AttendanceCode";
     DELETE FROM "Panel";
@@ -607,4 +610,243 @@ test("Export validates date and scope, rejects non-organizers and checks the rol
   assert.equal(checks, 2);
   assert.equal((await download(daily)).status, 403);
   assert.equal((await download(annual)).status, 429);
+});
+
+const { createYearTasks } = require("../bot/attendanceYear");
+async function yearSetup(t) {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-03-25T08:59:59Z") });
+  const ctx = await attendanceSetup(t);
+  const { db, client, member, write } = ctx;
+  const sent = [],
+    warnings = [];
+  member.user = { bot: false };
+  member.send = async (payload) => {
+    sent.push(payload);
+  };
+  const move = (instant) => t.mock.timers.setTime(Date.parse(instant));
+  const subscribe = (enabled) => write({ kind: "reminder", enabled });
+  const tasks = () =>
+    createYearTasks(db, client, {
+      dashboardOrigin: "https://example.org",
+      warn: (message) => warnings.push(message),
+    });
+  return { ...ctx, sent, warnings, move, subscribe, tasks };
+}
+
+test("Reminders default off and can only be changed by the authenticated organizer for this server", async (t) => {
+  const { enable, member, subscribe, write, read, db } = await yearSetup(t);
+  assert.equal((await subscribe(true)).status, 403);
+  await enable();
+  assert.equal((await (await read()).json()).reminder, false);
+  assert.equal((await write({ kind: "reminder", enabled: true, userId: other })).status, 400);
+  assert.equal((await subscribe("true")).status, 400);
+  assert.equal((await (await subscribe(true)).json()).reminder, true);
+  assert.equal((await (await read()).json()).reminder, true);
+  assert.deepEqual(await db.attendanceReminder.findMany(), [
+    { guildId, userId: actor, lastSentDay: null },
+  ]);
+  await settings(db, other);
+  await db.attendanceReminder.create({ data: { guildId: other, userId: actor } });
+  assert.equal((await (await subscribe(false)).json()).reminder, false);
+  assert.deepEqual(await db.attendanceReminder.findMany(), [
+    { guildId: other, userId: actor, lastSentDay: null },
+  ]);
+  member.roles.cache.clear();
+  assert.equal((await subscribe(true)).status, 403);
+});
+
+test("March 25 and 31 reminders use 18:00 JST and are deduplicated through restart, overlap and re-enabling", async (t) => {
+  const { enable, subscribe, tasks, move, sent, db, warnings, add } = await yearSetup(t);
+  await enable();
+  await add("01234");
+  await subscribe(true);
+  const job = tasks();
+  await job.tick();
+  assert.equal(sent.length, 0);
+  move("2027-03-25T09:00:00Z");
+  await Promise.all([job.tick(), job.tick(), tasks().tick()]);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].allowedMentions, { parse: [] });
+  assert.equal(sent[0].embeds[0].url, "https://example.org/dashboard/" + guildId + "?tab=attendance");
+  assert.match(sent[0].embeds[0].title, /2026年度/);
+  assert.match(sent[0].embeds[0].description, /2027年4月1日/);
+  assert.doesNotMatch(JSON.stringify(sent), /01234|\.xlsx|100000000000000001/);
+  assert.equal((await db.attendanceReminder.findFirst()).lastSentDay, "2027-03-25");
+  await tasks().tick();
+  await subscribe(false);
+  await subscribe(true);
+  await tasks().tick();
+  move("2027-03-31T08:59:59Z");
+  await job.tick();
+  assert.equal(sent.length, 1);
+  move("2027-03-31T09:00:00Z");
+  await job.tick();
+  await tasks().tick();
+  assert.equal(sent.length, 2);
+  assert.match(sent[1].embeds[0].title, /最終案内/);
+  assert.deepEqual(warnings, []);
+});
+
+test("Same-day recovery respects role revocation, opt-outs and missed days", async (t) => {
+  const { enable, subscribe, member, move, tasks, sent, client, guild, db } = await yearSetup(t);
+  await enable();
+  await subscribe(true);
+  client.isReady = () => false;
+  move("2027-03-25T09:00:00Z");
+  await tasks().tick();
+  assert.equal(sent.length, 0);
+  move("2027-03-25T13:00:00Z");
+  client.isReady = () => true;
+  await tasks().tick();
+  assert.equal(sent.length, 1);
+  move("2027-03-31T09:00:00Z");
+  member.roles.cache.clear();
+  await tasks().tick();
+  assert.equal(sent.length, 1);
+  await enable();
+  move("2028-03-26T12:00:00Z");
+  await tasks().tick();
+  assert.equal(sent.length, 1);
+  move("2028-03-31T09:00:00Z");
+  const fetch = guild.members.fetch;
+  guild.members.fetch = async (options) => {
+    await db.attendanceReminder.deleteMany({ where: { guildId, userId: actor } });
+    return fetch(options);
+  };
+  await tasks().tick();
+  assert.equal(sent.length, 1);
+});
+
+test("A blocked DM is isolated and does not expose personal details or cause duplicate sends", async (t) => {
+  const { enable, subscribe, move, member, db, guild, tasks, sent, warnings } = await yearSetup(t);
+  await enable();
+  await subscribe(true);
+  await db.attendanceReminder.create({ data: { guildId, userId: other } });
+  let blocked = 0;
+  const deliver = member.send;
+  member.send = async () => {
+    blocked++;
+    throw Object.assign(new Error("private"), { status: 403, code: 50007 });
+  };
+  guild.members.fetch = async ({ user }) =>
+    user === actor ? member : { ...member, id: other, send: deliver };
+  move("2027-03-25T09:00:00Z");
+  await tasks().tick();
+  await tasks().tick();
+  assert.equal(blocked, 1);
+  assert.equal(sent.length, 1);
+  assert.equal(warnings.length, 1);
+  assert.doesNotMatch(warnings[0], /private|100000/);
+});
+
+test("April 1 JST removes expired attendance in all guilds while keeping current data and settings", async (t) => {
+  const { enable, subscribe, move, db, client, tasks, sent } = await yearSetup(t);
+  await enable();
+  await subscribe(true);
+  await settings(db, other);
+  await db.attendancePanel.create({ data: { guildId, channelId, messageId } });
+  await db.gradeRole.create({ data: { guildId, grade: "012", roleId: other } });
+  const stamp = "2027-04-01T00:00:00.000+09:00";
+  for (const id of [guildId, other]) {
+    for (const day of ["2027-03-31", "2027-04-01"]) {
+      const key = { guildId: id, day };
+      await db.attendanceRecord.create({
+        data: { ...key, studentNumber: "00101", registeredAt: stamp, method: "manual" },
+      });
+      await db.attendanceCode.create({
+        data: { ...key, codeMac: "sample", registeredAt: stamp, registeredBy: actor },
+      });
+      await db.attendanceAttempt.create({ data: { ...key, userId: actor, failures: 3 } });
+    }
+  }
+  const config = () =>
+    Promise.all([
+      db.guild.findMany(),
+      db.attendanceOrganizer.findMany(),
+      db.attendancePanel.findMany(),
+      db.attendanceReminder.findMany(),
+      db.gradeRole.findMany(),
+      db.history.findMany(),
+    ]);
+  const before = await config();
+  const tables = [db.attendanceCode, db.attendanceRecord, db.attendanceAttempt];
+  const job = tasks();
+  client.isReady = () => false;
+  move("2027-03-31T14:59:59.999Z");
+  await job.tick();
+  for (const table of tables) assert.equal(await table.count(), 4);
+  move("2027-03-31T15:00:00.000Z");
+  await job.tick();
+  for (const table of tables) {
+    assert.equal(await table.count(), 2);
+    assert.equal(await table.count({ where: { day: "2027-04-01" } }), 2);
+  }
+  await tasks().tick();
+  assert.deepEqual(await config(), before);
+  assert.equal(sent.length, 0);
+});
+
+test("A late restart purges older years and retries an interrupted cleanup atomically", async (t) => {
+  const { enable, add, move, db, tasks, warnings, sent } = await yearSetup(t);
+  await enable();
+  await add("00102");
+  await db.attendanceCode.create({
+    data: {
+      guildId,
+      day: "2027-03-25",
+      codeMac: "test",
+      registeredBy: actor,
+      registeredAt: "2027-03-25T17:59:59.000+09:00",
+    },
+  });
+  move("2029-04-02T08:00:00Z");
+  const job = tasks();
+  await keeper.execute(
+    "CREATE TRIGGER refuse_cleanup BEFORE DELETE ON AttendanceCode BEGIN SELECT RAISE(ABORT, 'test'); END",
+  );
+  try {
+    await job.tick();
+    assert.equal(warnings.length, 1);
+    assert.equal(await db.attendanceRecord.count(), 1);
+    assert.equal(await db.attendanceCode.count(), 1);
+  } finally {
+    await keeper.execute("DROP TRIGGER refuse_cleanup");
+  }
+  await job.tick();
+  assert.equal(await db.attendanceRecord.count(), 0);
+  assert.equal(await db.attendanceCode.count(), 0);
+  assert.equal(sent.length, 0);
+});
+
+test("The scheduler aligns to the next minute, runs once and stops cleanly", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: new Date("2027-03-25T08:59:59.900Z") });
+  const calls = [];
+  const table = { deleteMany: () => Promise.resolve() };
+  const db = {
+    attendanceRecord: table,
+    attendanceCode: table,
+    attendanceAttempt: table,
+    $transaction: (tasks) => Promise.all(tasks),
+    attendanceReminder: {
+      findMany: async () => {
+        calls.push(japanTime().timestamp);
+        return [];
+      },
+    },
+  };
+  const job = createYearTasks(db, { isReady: () => true });
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  job.start();
+  job.start();
+  await settle();
+  t.mock.timers.tick(99);
+  await settle();
+  assert.deepEqual(calls, []);
+  t.mock.timers.tick(1);
+  await settle();
+  assert.deepEqual(calls, ["2027-03-25T18:00:00.000+09:00"]);
+  job.stop();
+  t.mock.timers.tick(60000);
+  await settle();
+  assert.equal(calls.length, 1);
 });

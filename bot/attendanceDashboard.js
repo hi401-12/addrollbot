@@ -1,11 +1,12 @@
 const { check, lock } = require("./common");
 const { japanTime } = require("../utils/japanTime");
+const { setReminder } = require("./attendanceYear");
 const { authorizeOrganizer } = require("./attendanceAdmin");
 
-async function attendanceList(db, guild, day, today, start) {
+async function attendanceList(db, guild, actor, day, today, start) {
   const guildId = guild.id;
   const year = { guildId, day: { gte: start, lte: today } };
-  const [rows, total, students] = await db.$transaction([
+  const [rows, total, students, reminder] = await db.$transaction([
     db.attendanceRecord.findMany({
       where: { guildId, day },
       orderBy: { studentNumber: "asc" },
@@ -20,8 +21,12 @@ async function attendanceList(db, guild, day, today, start) {
     }),
     db.attendanceRecord.count({ where: year }),
     db.attendanceRecord.groupBy({ by: ["studentNumber"], where: year }),
+    db.attendanceReminder.findUnique({
+      where: { guildId_userId: { guildId, userId: actor } },
+      select: { userId: true },
+    }),
   ]);
-  return { day, today, start, rows, total, unique: students.length };
+  return { day, today, start, rows, total, unique: students.length, reminder: Boolean(reminder) };
 }
 
 async function updateRecord(db, guild, day, op, timestamp) {
@@ -68,7 +73,8 @@ async function updateRecord(db, guild, day, op, timestamp) {
 
 async function attendanceDashboard(db, guild, { actor, day, op }) {
   await authorizeOrganizer(db, guild, actor);
-  const { day: today, schoolYear, timestamp } = japanTime();
+  const clock = japanTime();
+  const { day: today, schoolYear, timestamp } = clock;
   const start = schoolYear + "-04-01";
   day ??= today;
   const inRange = (d) => d >= start && d <= today;
@@ -76,11 +82,13 @@ async function attendanceDashboard(db, guild, { actor, day, op }) {
     inRange(day) && (op?.kind !== "edit" || inRange(op.newDay)),
     "今年度の4月1日から本日までの日付を選んでください。",
   );
-  if (op) {
+  if (op?.kind === "reminder") {
+    await setReminder(db, guild.id, actor, op.enabled, clock);
+  } else if (op) {
     await lock("attendance-record:" + guild.id, () => updateRecord(db, guild, day, op, timestamp));
     if (op.kind === "edit") day = op.newDay;
   }
-  return attendanceList(db, guild, day, today, start);
+  return attendanceList(db, guild, actor, day, today, start);
 }
 
 // Only check mutual servers with an organizer role configured. Do not turn

@@ -42,6 +42,7 @@ export type AttendanceRow = {
   registeredAt: string;
 };
 export type Roster = {
+  reminder: boolean;
   day: string;
   today: string;
   start: string;
