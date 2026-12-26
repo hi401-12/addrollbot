@@ -26,9 +26,11 @@
     "discord.js": "^14.26.4",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "write-excel-file": "4.1.23",
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "fflate": "0.8.4",
     "prisma": "7.10.1"
   },
   "private": true,

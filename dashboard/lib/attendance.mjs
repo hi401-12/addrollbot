@@ -20,3 +20,16 @@ export const attendanceChange = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("edit"), previous, ...fields, newDay: attendanceDay }),
   z.strictObject({ kind: z.literal("cancel"), previous }),
 ]);
+
+// The annual request carries the year shown in the dashboard, so a page left
+// open across April 1 cannot silently download a different year's data.
+export const attendanceExport = z.discriminatedUnion("scope", [
+  z.strictObject({ scope: z.literal("daily"), day: attendanceDay }),
+  z.strictObject({ scope: z.literal("annual"), year: z.string().regex(/^[0-9]{4}$/) }),
+]);
+export const excelType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+export function exportFilename(report) {
+  return report.scope === "daily"
+    ? "attendance-" + report.day + ".xlsx"
+    : "attendance-FY" + report.year + ".xlsx";
+}

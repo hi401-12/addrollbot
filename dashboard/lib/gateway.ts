@@ -1,5 +1,11 @@
 import { getToken } from "next-auth/jwt";
-import { attendanceChange, attendanceDay } from "@/lib/attendance.mjs";
+import {
+  attendanceChange,
+  attendanceDay,
+  attendanceExport,
+  excelType,
+  exportFilename,
+} from "@/lib/attendance.mjs";
 import { change, id } from "@/lib/contracts.mjs";
 import { allowedGuilds, body, checkWrite, Failure, limits } from "@/lib/guard";
 
@@ -9,7 +15,7 @@ const json = (data: unknown, status = 200) =>
     headers: { "Cache-Control": "private, no-store", Vary: "Cookie" },
   });
 
-export async function endpoint(req: Request, area: "attendance" | "manage") {
+export async function endpoint(req: Request, area: "attendance" | "manage" | "export") {
   try {
     const { AUTH_URL, AUTH_SECRET, BOT_API_URL, INTERNAL_API_SECRET } = process.env;
     if (
@@ -45,12 +51,19 @@ export async function endpoint(req: Request, area: "attendance" | "manage") {
     const guildId = query.get("guild") ?? undefined;
     if (
       (guildId !== undefined && !id.safeParse(guildId).success) ||
-      ((write || area === "attendance") && !guildId)
+      ((write || area !== "manage") && !guildId)
     ) {
       throw new Failure(400, "サーバー ID が正しくありません。");
     }
     const payload: Record<string, unknown> = { actor, kind: "status" };
-    if (area === "attendance") {
+    if (area === "export") {
+      if (!write) throw new Failure(405, "POST を使用してください。");
+      limits("export:" + actor, 6);
+      const report = attendanceExport.safeParse(await body(req));
+      if (!report.success) throw new Failure(400, "出力対象の日付または年度を確認してください。");
+      await allowedGuilds(token.access, guildId);
+      Object.assign(payload, { kind: "attendanceExport", guildId, report: report.data });
+    } else if (area === "attendance") {
       const day = query.get("day") ?? undefined;
       if ((write || day !== undefined) && !attendanceDay.safeParse(day).success)
         throw new Failure(400, "出席日を確認してください。");
@@ -83,12 +96,25 @@ export async function endpoint(req: Request, area: "attendance" | "manage") {
         redirect: "error",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + INTERNAL_API_SECRET },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(area === "export" ? 60000 : 15000),
       });
     } catch {
       throw new Failure(503, "Bot と通信できません。起動状態を確認し、更新してください。");
     }
     if (res.status === 401) throw new Failure(502, "Bot と Web の内部キーを確認してください。");
+    if (area === "export" && res.ok) {
+      if (res.headers.get("content-type") !== excelType || !res.body)
+        throw new Failure(502, "Excel ファイルを生成できませんでした。");
+      return new Response(res.body, {
+        headers: {
+          "Content-Type": excelType,
+          "Content-Disposition": 'attachment; filename="' + exportFilename(payload.report) + '"',
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff",
+          Vary: "Cookie",
+        },
+      });
+    }
     return json(await res.json(), res.status);
   } catch (e) {
     return e instanceof Failure

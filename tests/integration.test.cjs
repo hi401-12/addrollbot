@@ -33,6 +33,7 @@ async function database(t) {
   await keeper.executeMultiple(`
     DELETE FROM "AttendanceOrganizer";
     DELETE FROM "AttendanceRecord";
+    DELETE FROM "AttendanceCode";
     DELETE FROM "Panel";
     DELETE FROM "GradeRole";
     DELETE FROM "History";
@@ -469,4 +470,141 @@ test("Attendance uses JST fiscal bounds, counts distinct students and scopes cor
   const foreign = await db.attendanceRecord.findFirst({ where: { guildId: other } });
   assert.equal((await write({ kind: "cancel", previous: snapshot(foreign) })).status, 412);
   assert.equal(await db.attendanceRecord.count({ where: { guildId: other } }), 1);
+});
+
+const { unzipSync, strFromU8 } = require("fflate");
+const { excelType } = require("../dashboard/lib/attendance.mjs");
+
+async function exportSetup(t) {
+  // UTC March 31, still in the same school year in Japan until 15:00 UTC.
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-03-31T14:59:59Z") });
+  const ctx = await attendanceSetup(t);
+  const annual = { scope: "annual", year: "2026" };
+  const daily = { scope: "daily", day: "2026-04-01" };
+  const download = (report) => ctx.send({ kind: "attendanceExport", guildId, report });
+  return { ...ctx, annual, daily, download };
+}
+
+async function readBook(response) {
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), excelType);
+  assert.match(response.headers.get("cache-control"), /no-store/);
+  const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+  const xml = (path) => strFromU8(files["xl/" + path + ".xml"]);
+  const strings = xml("sharedStrings");
+  assert.doesNotMatch(strings, /private-code|10000000000000000[1-9]/);
+  return { strings, book: xml("workbook"), sheet: xml("worksheets/sheet1"), xml };
+}
+
+test("Daily workbook keeps student numbers and formula-like names as text, without leaking other dates", async (t) => {
+  const { enable, db, daily, download } = await exportSetup(t);
+  await enable();
+  const record = {
+    guildId,
+    day: daily.day,
+    registeredAt: "2026-04-01T23:59:50.000+09:00",
+    studentNumber: "00123",
+    userId: other,
+    discordName: "=1+2",
+    method: "code",
+  };
+  await db.attendanceRecord.createMany({
+    data: [record, { ...record, day: "2026-04-02", discordName: "another-day" }],
+  });
+  const { strings, book, sheet } = await readBook(await download(daily));
+  assert.match(book, /日別出席リスト/);
+  assert.doesNotMatch(book, /年度集計/);
+  assert.match(strings, /00123/);
+  assert.match(strings, /=1\+2/);
+  assert.doesNotMatch(strings, /another-day/);
+  assert.doesNotMatch(sheet, /<f[ >]/);
+  assert.match(sheet, /<c r="B4"[^>]*t="s"/);
+  assert.match(sheet, /<c r="C4"[^>]*t="s"/);
+  const serial = Number(sheet.match(/<c r="D4"[^>]*><v>([^<]+)</)[1]);
+  assert.equal(Math.round((serial - 25569) * 86400), Date.parse("2026-04-01T23:59:50Z") / 1000);
+});
+
+test("Annual workbook isolates guild and fiscal year, including zero-attendance days in the rate", async (t) => {
+  const { db, enable, annual, download } = await exportSetup(t);
+  await enable();
+  await settings(db, other);
+  const stamp = "2027-03-31T15:10:24.000+09:00";
+  const row = {
+    guildId,
+    day: "2026-04-01",
+    studentNumber: "00321",
+    method: "manual",
+    registeredAt: stamp,
+  };
+  await db.attendanceRecord.createMany({
+    data: [
+      row,
+      { ...row, day: "2027-03-31", discordName: "latest", userId: other },
+      { ...row, day: "2026-03-31", discordName: "previous-year" },
+      { ...row, day: "2027-04-01", discordName: "next-year" },
+      { ...row, guildId: other, discordName: "other-server" },
+    ],
+  });
+  const code = {
+    guildId,
+    day: "2026-04-01",
+    registeredAt: stamp,
+    registeredBy: actor,
+    codeMac: "private-code",
+  };
+  await db.attendanceCode.createMany({
+    data: [
+      code,
+      { ...code, day: "2027-01-02" },
+      { ...code, day: "2026-03-31" },
+      { ...code, guildId: other, day: "2026-11-30" },
+    ],
+  });
+  const { strings, book, sheet, xml } = await readBook(await download(annual));
+  assert.match(book, /年度集計.*出席明細/);
+  assert.match(strings, /実人数 1 人/);
+  assert.match(strings, /04\/01.*01\/02.*03\/31※/);
+  assert.match(strings, /latest/);
+  assert.doesNotMatch(strings, /previous-year|next-year|other-server|11\/30/);
+  assert.match(sheet, /<c r="C4"[^>]*><v>2<\/v>/);
+  assert.match(sheet, /<c r="D4"[^>]*><v>1<\/v>/);
+  assert.match(sheet, /<c r="E4"[^>]*><v>0\.5<\/v>/);
+  assert.match(sheet, /<c r="F4".*<c r="H4"/);
+  assert.doesNotMatch(sheet, /r="G4"|r="A5"/);
+  assert.match(xml("worksheets/sheet2"), /r="A5"/);
+  assert.match(xml("styles"), /0\.0%/);
+});
+
+test("Empty workbooks and manual-only years have no divide-by-zero or invented rate", async (t) => {
+  const { enable, download, annual, daily, add } = await exportSetup(t);
+  await enable();
+  const empty = await readBook(await download(daily));
+  assert.match(empty.strings, /出席 0 人/);
+  assert.doesNotMatch(empty.sheet, /r="A4"/);
+  assert.equal((await add("00001")).status, 200);
+  const { strings, sheet } = await readBook(await download(annual));
+  assert.match(strings, /03\/31※/);
+  assert.match(strings, /—/);
+  assert.match(sheet, /<c r="E4"[^>]*t="s"/);
+  assert.doesNotMatch(sheet, /NaN|Infinity|#DIV/);
+});
+
+test("Export validates date and scope, rejects non-organizers and checks the role again before delivery", async (t) => {
+  const { enable, download, guild, member, annual, daily } = await exportSetup(t);
+  assert.equal((await download(daily)).status, 403);
+  await enable();
+  assert.equal((await download({ ...annual, actor })).status, 400);
+  assert.equal((await download({ ...annual, year: "2025" })).status, 400);
+  assert.equal((await download({ ...daily, day: "2026-03-31" })).status, 400);
+  assert.equal((await download({ ...daily, day: "2027-04-01" })).status, 400);
+  const fetchMember = guild.members.fetch;
+  let checks = 0;
+  guild.members.fetch = async (options) => {
+    if (++checks === 2) member.roles.cache.clear();
+    return fetchMember(options);
+  };
+  assert.equal((await download(annual)).status, 403);
+  assert.equal(checks, 2);
+  assert.equal((await download(daily)).status, 403);
+  assert.equal((await download(annual)).status, 429);
 });

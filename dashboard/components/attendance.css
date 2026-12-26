@@ -82,6 +82,8 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .attendance-stats .card {
+  display: flex;
+  flex-direction: column;
   padding-block: 16px;
 }
 .attendance-stats h3 {
@@ -271,5 +273,39 @@
   }
   nav button {
     font-size: 11px;
+  }
+}
+
+.attendance-stats .hint {
+  flex: 1;
+  padding-bottom: 13px;
+}
+.excel-download {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  font-weight: 600;
+  font-size: 14px;
+  border-radius: 10px;
+  border: 1px solid #494175;
+  background: #2c284a;
+  color: #d4ceff;
+}
+.excel-download:hover:not(:disabled) {
+  background: #40366e;
+}
+.attendance .export-hint {
+  margin-top: -5px;
+  font-size: 12px;
+}
+.attendance .saved {
+  overflow-wrap: anywhere;
+}
+@container (max-width: 360px) {
+  .excel-download {
+    font-size: 12px;
+    gap: 4px;
   }
 }

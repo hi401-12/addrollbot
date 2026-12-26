@@ -3,8 +3,14 @@ const { timingSafeEqual } = require("node:crypto");
 const { z } = require("zod");
 const { id, change } = require("../dashboard/lib/contracts.mjs");
 const { Problem, check, limiter } = require("./common");
-const { attendanceChange, attendanceDay } = require("../dashboard/lib/attendance.mjs");
+const {
+  attendanceChange,
+  attendanceDay,
+  attendanceExport,
+  excelType,
+} = require("../dashboard/lib/attendance.mjs");
 const { attendanceDashboard, organizerGuilds } = require("./attendanceDashboard");
+const { exportAttendance } = require("./attendanceExport");
 const { authorizeOrganizer } = require("./attendanceAdmin");
 const { authorize, overview, mutate } = require("./admin");
 
@@ -30,6 +36,12 @@ const request = z.discriminatedUnion("kind", [
     day: attendanceDay,
     op: attendanceChange,
   }),
+  z.strictObject({
+    kind: z.literal("attendanceExport"),
+    actor: id,
+    guildId: id,
+    report: attendanceExport,
+  }),
   z.strictObject({ kind: z.literal("view"), actor: id, guildId: id }),
   z.strictObject({ kind: z.literal("update"), actor: id, guildId: id, op: change }),
 ]);
@@ -39,6 +51,7 @@ function api(client, db, key) {
   app.disable("x-powered-by");
   const expected = Buffer.from("Bearer " + key);
   const read = limiter(75, 60000);
+  const download = limiter(6, 60000);
   const write = limiter(15, 60000);
   // Loopback only. Do not expose guild information or call Discord for probes.
   app.get("/health", (_req, res) => res.status(client.isReady() ? 204 : 503).end());
@@ -71,6 +84,12 @@ function api(client, db, key) {
       };
       if (input.kind === "status") return res.json(status);
       check(ready, "Bot の接続を待っています。", 503);
+      if (input.kind === "attendanceExport") {
+        check(download(input.actor), "1分ほど待ってから再試行してください。", 429);
+        const guild = client.guilds.cache.get(input.guildId);
+        const bytes = await exportAttendance(db, guild, input);
+        return res.type(excelType).send(bytes);
+      }
       if (input.kind === "list") {
         const managers = new Set(input.ids);
         const organizers = await organizerGuilds(db, client, input.actor, input.others);

@@ -6,6 +6,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
+  Download,
+  LoaderCircle,
   Pencil,
   Plus,
   Search,
@@ -15,8 +17,15 @@ import {
 } from "lucide-react";
 import { dashboardHeader } from "@/lib/brand.mjs";
 import { id } from "@/lib/contracts.mjs";
-import { normalizeStudent } from "@/lib/attendance.mjs";
-import type { AttendanceChange, AttendanceRow, Guild, Roster, Save } from "@/lib/types";
+import { normalizeStudent, excelType, exportFilename } from "@/lib/attendance.mjs";
+import type {
+  AttendanceChange,
+  AttendanceExport,
+  AttendanceRow,
+  Guild,
+  Roster,
+  Save,
+} from "@/lib/types";
 import "./attendance.css";
 
 export function OrganizerSettings({
@@ -275,6 +284,7 @@ export function Attendance({ guildId, revision }: { guildId: string; revision: n
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
+  const [exporting, setExporting] = useState<AttendanceExport["scope"]>();
   const [notice, setNotice] = useState("");
   const request = useRef<AbortController | null>(null);
   const selectedDay = useRef<string | undefined>(undefined);
@@ -284,6 +294,7 @@ export function Attendance({ guildId, revision }: { guildId: string; revision: n
       const controller = new AbortController();
       request.current = controller;
       const { signal } = controller;
+      setExporting(undefined);
       setBusy(true);
       setError("");
       setNotice("");
@@ -330,6 +341,63 @@ export function Attendance({ guildId, revision }: { guildId: string; revision: n
     void load(selectedDay.current);
     return () => request.current?.abort();
   }, [load, revision]);
+  async function download(report: AttendanceExport) {
+    if (busy) return;
+    const controller = new AbortController();
+    request.current = controller;
+    const { signal } = controller;
+    setBusy(true);
+    setExporting(report.scope);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/attendance/export?guild=" + guildId, {
+        method: "POST",
+        cache: "no-store",
+        signal,
+        headers: { "Content-Type": "application/json", [dashboardHeader]: "dashboard" },
+        body: JSON.stringify(report),
+      });
+      if (signal.aborted) return;
+      if (!response.ok) {
+        if ([400, 401, 403].includes(response.status)) {
+          setData(undefined);
+          setSearch("");
+          selectedDay.current = undefined;
+        }
+        const result = await response.json();
+        if (!signal.aborted) setError(result.error || "Excel ファイルを作成できませんでした。");
+        return;
+      }
+      if (response.headers.get("content-type") !== excelType) throw new Error("Unexpected content type");
+      const blob = await response.blob();
+      if (signal.aborted) return;
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = exportFilename(report);
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+      setNotice(link.download + " のダウンロードを開始しました。");
+    } catch {
+      if (!signal.aborted) setError("ダウンロードに失敗しました。画面を更新して再試行してください。");
+    } finally {
+      if (!signal.aborted) {
+        setBusy(false);
+        setExporting(undefined);
+      }
+    }
+  }
+  function exportButton(report: AttendanceExport, label: string) {
+    const pending = exporting === report.scope;
+    return (
+      <button className="excel-download" disabled={busy} onClick={() => download(report)}>
+        {pending ? <LoaderCircle size={16} className="animate-spin" /> : <Download size={16} />}
+        {pending ? "作成中…" : label}
+      </button>
+    );
+  }
   const open = (value?: Action) => {
     setAction(value);
     setError("");
@@ -414,6 +482,7 @@ export function Attendance({ guildId, revision }: { guildId: string; revision: n
               <p className="hint">
                 コード {data.rows.length - manual} 人　·　手動 {manual} 人
               </p>
+              {exportButton({ scope: "daily", day: data.day }, "日別 Excel")}
             </section>
             <section className="card">
               <div className="row">
@@ -429,8 +498,13 @@ export function Attendance({ guildId, revision }: { guildId: string; revision: n
               <p className="hint" title="実人数は学籍番号で集計">
                 延べ出席数　·　<span className="whitespace-nowrap">実人数 {data.unique} 人</span>
               </p>
+              {exportButton({ scope: "annual", year: data.start.slice(0, 4) }, "年度別 Excel")}
             </section>
           </div>
+          <p className="hint export-hint">
+            Excel
+            には検索条件にかかわらず、対象期間の全員が含まれます。出席率はコード発行日のみで計算します。
+          </p>
           <section className="card roster" aria-busy={busy}>
             <div className="row roster-top">
               <div>

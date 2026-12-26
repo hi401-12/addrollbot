@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { attendanceChange } from "./attendance.mjs";
+import type { attendanceChange, attendanceExport } from "./attendance.mjs";
 import type { design, change } from "./contracts.mjs";
 
 export type Design = z.infer<typeof design>;
@@ -31,6 +31,7 @@ export type Guild = {
   candidates: { id: string; name: string; eligible: boolean }[];
 };
 
+export type AttendanceExport = z.infer<typeof attendanceExport>;
 export type AttendanceChange = z.infer<typeof attendanceChange>;
 export type AttendanceRow = {
   id: number;
