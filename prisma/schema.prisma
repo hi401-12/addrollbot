@@ -108,10 +108,12 @@ model AttendanceAttempt {
   @@index([day])
 }
 
-// Only opted-in organizers have a row. Do not reset preferences each April.
+// A row records a decision. No row means the default (on) is still unconfirmed.
+// Never send to an unconfirmed organizer or reset a decision each April.
 model AttendanceReminder {
   guildId     String
   userId      String
+  enabled     Boolean @default(true)
   lastSentDay String?
   guild       Guild   @relation(fields: [guildId], references: [id], onDelete: Restrict)
 

@@ -6,16 +6,26 @@ function reminderWindow({ day, timestamp }) {
   return ["03-25", "03-31"].includes(day.slice(5)) && timestamp.slice(11, 16) >= "18:00";
 }
 
-// Only store an opt-in for the authenticated organizer, never an arbitrary recipient.
-// Subscribing after the scheduled time starts at the NEXT reminder. This also
-// prevents toggling off and back on from generating another DM on the same day.
-async function setReminder(db, guildId, actor, enabled, clock) {
+// A preference is created only by the organizer's own explicit choice. Keep
+// disabled rows so a previous decision is never mistaken for a new default.
+async function setReminder(db, guildId, actor, enabled, clock, initialOnly = false) {
   const key = { guildId, userId: actor };
-  if (!enabled) return db.attendanceReminder.deleteMany({ where: key });
-  return db.attendanceReminder.upsert({
+  const skipToday = enabled && reminderWindow(clock);
+  const create = { ...key, enabled, lastSentDay: skipToday ? clock.day : null };
+  if (initialOnly) {
+    // Old Discord buttons must never override an existing preference.
+    try {
+      await db.attendanceReminder.create({ data: create });
+    } catch (error) {
+      if (error.code !== "P2002") throw error;
+      throw new Problem(409, "設定済みです。変更はダッシュボードの「出席管理」から行ってください。");
+    }
+    return;
+  }
+  await db.attendanceReminder.upsert({
     where: { guildId_userId: key },
-    create: { ...key, lastSentDay: reminderWindow(clock) ? clock.day : null },
-    update: {},
+    create,
+    update: { enabled, ...(skipToday ? { lastSentDay: clock.day } : {}) },
   });
 }
 
@@ -54,7 +64,7 @@ function reminderMessage(guild, { day, schoolYear }, dashboardOrigin) {
 
 async function notifyOrganizers(db, client, clock, { now, dashboardOrigin, stopped, warn }) {
   const { day } = clock;
-  const due = { OR: [{ lastSentDay: null }, { lastSentDay: { lt: day } }] };
+  const due = { enabled: true, OR: [{ lastSentDay: null }, { lastSentDay: { lt: day } }] };
   const subscriptions = await db.attendanceReminder.findMany({
     where: due,
     select: { guildId: true, userId: true },

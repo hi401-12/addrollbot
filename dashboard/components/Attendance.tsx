@@ -281,6 +281,7 @@ function shiftDay(day: string, offset: number) {
 }
 export function Attendance({ guildId, revision }: { guildId: string; revision: number }) {
   const [data, setData] = useState<Roster>();
+  const [initialReminder, setInitialReminder] = useState(true);
   const [action, setAction] = useState<Action>();
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(true);
@@ -524,14 +525,34 @@ export function Attendance({ guildId, revision }: { guildId: string; revision: n
                 className="switch"
                 aria-labelledby="reminder-label"
                 aria-describedby="reminder-info"
-                aria-checked={data.reminder}
+                aria-checked={data.reminderSaved ? data.reminder : initialReminder}
                 disabled={busy}
-                onClick={() => load(data.day, { kind: "reminder", enabled: !data.reminder })}
+                onClick={() => {
+                  if (!data.reminderSaved) setInitialReminder((v) => !v);
+                  else void load(data.day, { kind: "reminder", enabled: !data.reminder });
+                }}
               />
             </div>
             <p className="hint" id="reminder-info">
-              毎年3月25日と31日の18時（日本時間）に、このサーバーの保存案内をあなたのDMに送ります。次の通知から有効です。
+              毎年3月25日と31日の18時（日本時間）に、このサーバーの出席リストの保存をDMでお知らせします。
+              {data.reminderSaved
+                ? data.reminder
+                  ? "通知はオンです。"
+                  : "通知はオフです。"
+                : "保存するまでDMは送信されません。"}
             </p>
+            {!data.reminderSaved && (
+              <div className="row flex-wrap my-3">
+                <small>未確定　·　{initialReminder ? "オン" : "オフ"}を選択中</small>
+                <button
+                  className={initialReminder ? "primary" : "secondary"}
+                  disabled={busy}
+                  onClick={() => load(data.day, { kind: "reminder", enabled: initialReminder })}
+                >
+                  {initialReminder ? "DMを許可して保存" : "オフで保存"}
+                </button>
+              </div>
+            )}
             <p className="hint">
               <strong>{Number(data.start.slice(0, 4)) + 1}年4月1日 0時</strong>{" "}
               に今年度の出席記録を削除します。必要な場合は前日までに年度別 Excel を保存してください。

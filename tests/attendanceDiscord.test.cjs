@@ -21,7 +21,7 @@ let keeper;
 
 test.before(async () => {
   keeper = createClient({ url });
-  for (const name of ["202612190001_init", "202612260001_attendance"]) {
+  for (const name of ["202612190001_init", "202612260001_attendance", "202612260002_reminder_preference"]) {
     await keeper.executeMultiple(readFileSync("prisma/migrations/" + name + "/migration.sql", "utf8"));
   }
 });
@@ -29,7 +29,7 @@ test.after(() => keeper?.close());
 
 async function setup(t) {
   await keeper.executeMultiple([
-    "AttendanceCode", "AttendancePanel", "AttendanceOrganizer", "AttendanceRecord",
+    "AttendanceReminder", "AttendanceCode", "AttendancePanel", "AttendanceOrganizer", "AttendanceRecord",
     "AttendanceAttempt", "GradeRole", "Guild", "History",
   ].map((name) => "DELETE FROM " + name + ";").join("\n"));
   const db = openDb(url);
@@ -124,7 +124,7 @@ async function setup(t) {
     customId: prompt.components[0].toJSON().components[index].custom_id,
     message: { author: me, flags: new MessageFlagsBitField(MessageFlags.Ephemeral) },
   });
-  return { db, command, click, submit, confirm, channels, member, roles, posted, restart };
+  return { db, guild, command, click, submit, confirm, channels, member, roles, posted, restart };
 }
 
 test("Both registration paths use the same three attendance options and preserve leading zeros", () => {
@@ -303,4 +303,89 @@ test("The submission timestamp decides the day even when the form was opened bef
   const result = await submit(posted[0], "123456", { createdAt: afterMidnight });
   assert.match(result.content, /登録されていません/);
   assert.equal(await db.attendanceRecord.count(), 0);
+});
+
+test("Private organizer controls can grant DM permission without visiting the dashboard", async (t) => {
+  const { db, command, confirm, restart, posted } = await setup(t);
+  const prompt = await command("panel", first);
+  assert.match(prompt.content, /DM通知/);
+  assert.doesNotMatch(JSON.stringify(posted[0].data), /DM通知|attendance:reminder/);
+  const code = await command("code", "000123");
+  assert.match(code.content, /## 000123/);
+  assert.equal(await db.attendanceReminder.count(), 0);
+  assert.match((await confirm(prompt, 0, student)).content, /無効/);
+  assert.equal(await db.attendanceReminder.count(), 0);
+  restart();
+  assert.match((await confirm(code)).content, /オンにしました/);
+  const pref = await db.attendanceReminder.findFirst();
+  assert.equal(pref.userId, organizer);
+  assert.equal(pref.enabled, true);
+  assert.match((await confirm(prompt, 1)).content, /設定済み/);
+  assert.equal((await db.attendanceReminder.findFirst()).enabled, true);
+  assert.doesNotMatch((await command("code")).content, /DM通知/);
+});
+
+test("Reminder buttons recheck roles and an older prompt cannot reactivate an opt-out", async (t) => {
+  const { db, command, confirm, member, restart } = await setup(t);
+  const prompt = await command("code");
+  member.roles.cache.clear();
+  assert.match((await confirm(prompt)).content, /主催者ロール/);
+  assert.equal(await db.attendanceReminder.count(), 0);
+  member.roles.cache.add(roleId);
+  assert.match((await confirm(prompt, 1)).content, /オフにしました/);
+  restart();
+  assert.match((await confirm(prompt, 0)).content, /設定済み/);
+  assert.equal((await db.attendanceReminder.findFirst()).enabled, false);
+  assert.doesNotMatch((await command("code")).content, /DM通知/);
+});
+
+test("An organizer can confirm in Discord, export check-ins, receive a reminder and opt out before rollover", async (t) => {
+  const { attendanceDashboard } = require("../bot/attendanceDashboard");
+  const { exportAttendance } = require("../bot/attendanceExport");
+  const { createYearTasks } = require("../bot/attendanceYear");
+  const { unzipSync, strFromU8 } = require("fflate");
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-26T08:30:00Z") });
+  const { db, guild, command, confirm, posted, submit, member, restart } = await setup(t);
+  const client = { isReady: () => true, guilds: { cache: new Map([[guildId, guild]]) } };
+  const inbox = [];
+  member.user = { bot: false };
+  member.send = async (payload) => inbox.push(payload);
+  const overview = (op) => attendanceDashboard(db, guild, { actor: organizer, op });
+  const initial = await overview();
+  assert.equal(initial.reminder, true);
+  assert.equal(initial.reminderSaved, false);
+  await command("panel", first);
+  const prompt = await command("code", "792468");
+  await confirm(prompt);
+  restart();
+  assert.equal((await submit(posted[0], "792468")).content, "出席を受け付けました");
+  assert.match((await submit(posted[0], "792468")).content, /すでに/);
+  const view = await overview();
+  assert.equal(view.reminderSaved, true);
+  assert.equal(view.reminder, true);
+  assert.equal(view.total, 1);
+  assert.equal(view.rows[0].studentNumber, "01234");
+  const bytes = await exportAttendance(db, guild, {
+    actor: organizer, report: { scope: "annual", year: "2026" },
+  });
+  const cells = strFromU8(unzipSync(bytes)["xl/sharedStrings.xml"]);
+  assert.match(cells, /01234/);
+  assert.doesNotMatch(cells, /792468/);
+  const job = createYearTasks(db, client, { dashboardOrigin: "https://example.org" });
+  t.mock.timers.setTime(Date.parse("2027-03-25T09:00:00Z"));
+  await job.tick();
+  assert.equal(inbox.length, 1);
+  assert.doesNotMatch(JSON.stringify(inbox), /01234|792468|sample/);
+  await overview({ kind: "reminder", enabled: false });
+  t.mock.timers.setTime(Date.parse("2027-03-31T09:00:00Z"));
+  await job.tick();
+  assert.equal(inbox.length, 1);
+  assert.equal((await overview()).total, 1);
+  t.mock.timers.setTime(Date.parse("2027-03-31T15:00:00Z"));
+  await job.tick();
+  assert.equal(await db.attendanceRecord.count(), 0);
+  assert.equal(await db.attendanceCode.count(), 0);
+  assert.equal(await db.attendancePanel.count(), 1);
+  assert.equal((await overview()).reminder, false);
+  assert.equal((await overview()).reminderSaved, true);
 });

@@ -23,10 +23,19 @@ async function attendanceList(db, guild, actor, day, today, start) {
     db.attendanceRecord.groupBy({ by: ["studentNumber"], where: year }),
     db.attendanceReminder.findUnique({
       where: { guildId_userId: { guildId, userId: actor } },
-      select: { userId: true },
+      select: { enabled: true },
     }),
   ]);
-  return { day, today, start, rows, total, unique: students.length, reminder: Boolean(reminder) };
+  return {
+    day,
+    today,
+    start,
+    rows,
+    total,
+    unique: students.length,
+    reminder: reminder?.enabled ?? true,
+    reminderSaved: reminder !== null,
+  };
 }
 
 async function updateRecord(db, guild, day, op, timestamp) {

@@ -28,6 +28,7 @@ test.before(async () => {
   keeper = createClient({ url });
   await keeper.executeMultiple(migration("202612190001_init"));
   await keeper.executeMultiple(migration("202612260001_attendance"));
+  await keeper.executeMultiple(migration("202612260002_reminder_preference"));
 });
 test.after(() => keeper?.close());
 
@@ -230,4 +231,21 @@ test("Attendance requires a valid key and valid actor IDs before writing", async
   await assert.rejects(set({ actor: "" }), /不正/);
   await assert.rejects(submit({ userId: null }), /不正/);
   assert.equal(await db.attendanceCode.count(), 0);
+});
+
+test("The preference migration keeps previous opt-ins and their delivery day without subscribing others", async (t) => {
+  const c = createClient({ url: "file::memory:" });
+  t.after(() => c.close());
+  await c.executeMultiple(migration("202612190001_init"));
+  await c.executeMultiple(migration("202612260001_attendance"));
+  await c.executeMultiple(
+    "INSERT INTO Guild(id) VALUES ('g'),('h');" +
+    "INSERT INTO AttendanceReminder(guildId,userId,lastSentDay) VALUES ('g','a','2027-03-25');",
+  );
+  await c.executeMultiple(migration("202612260002_reminder_preference"));
+  const { rows } = await c.execute("SELECT * FROM AttendanceReminder");
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].enabled, 1);
+  assert.equal(rows[0].lastSentDay, "2027-03-25");
+  assert.equal((await c.execute("PRAGMA foreign_key_check")).rows.length, 0);
 });

@@ -1,7 +1,9 @@
-const { MessageFlags } = require("discord.js");
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require("discord.js");
 const { Problem, check, limiter } = require("../bot/common");
 const { createAttendance, checkPanel } = require("../bot/attendance");
 const { authorizeOrganizer } = require("../bot/attendanceAdmin");
+const { setReminder } = require("../bot/attendanceYear");
+const { japanTime } = require("../utils/japanTime");
 const { panelManager } = require("../bot/attendancePanel");
 const { attendanceForm, openId, formId } = require("../utils/createAttendancePanel");
 
@@ -9,9 +11,37 @@ const privateReply = { flags: MessageFlags.Ephemeral };
 const noMentions = { parse: [] };
 const confirmation = /^attendance:(move|cancel):[a-f0-9]{32}$/;
 
+const reminderChoice = /^attendance:reminder:(on|off):([0-9]{17,20})$/;
+
+// Offer a private shortcut without overwriting a panel move confirmation or
+// turning a successful command into a failure if the preference lookup fails.
+async function withReminderChoice(db, i, result) {
+  if (result.components?.length) return result;
+  const guildId = i.guildId;
+  const userId = i.user.id;
+  const preference = await db.attendanceReminder.findUnique({
+    where: { guildId_userId: { guildId, userId } }, select: { enabled: true },
+  }).catch(() => {
+    console.warn("年度末の通知設定を確認できませんでした。");
+    return undefined;
+  });
+  if (preference !== null) return result;
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId("attendance:reminder:on:" + userId)
+      .setStyle(ButtonStyle.Primary).setLabel("DMを許可して保存"),
+    new ButtonBuilder().setCustomId("attendance:reminder:off:" + userId)
+      .setStyle(ButtonStyle.Secondary).setLabel("オフで保存"),
+  );
+  return {
+    content: result.content + "\n\n**年度末のDM通知（未確定）**\n" +
+      "毎年3月25日と31日の18時（日本時間）に、このサーバーの出席リストの保存をDMでお知らせします。許可するまで送信されません。",
+    components: [row],
+  };
+}
+
 function isAttendance(i) {
   return (i.isChatInputCommand() && i.commandName === "attendance") ||
-    (i.isButton() && (i.customId === openId || confirmation.test(i.customId))) ||
+    (i.isButton() && (i.customId === openId || confirmation.test(i.customId) || reminderChoice.test(i.customId))) ||
     (i.customId === formId && i.isModalSubmit());
 }
 
@@ -69,6 +99,19 @@ function attendanceListener(db, options) {
         await i.showModal(attendanceForm());
         return;
       }
+      const choice = i.isButton() && reminderChoice.exec(i.customId);
+      if (choice) {
+        // Use a separate private response so the organizer can still read the code.
+        await i.deferReply(privateReply);
+        check(i.message?.flags.has(MessageFlags.Ephemeral) && i.message.author.id === i.client.user.id &&
+          choice[2] === i.user.id, "この設定ボタンは無効です。");
+        await authorizeOrganizer(db, i.guild, i.user.id);
+        const enabled = choice[1] === "on";
+        await setReminder(db, i.guildId, i.user.id, enabled, japanTime(options?.now?.() ?? new Date()), true);
+        await edit({ content: "年度末のDM通知を" + (enabled ? "オン" : "オフ") +
+          "にしました。変更はダッシュボードの「出席管理」から行えます。" });
+        return;
+      }
       if (i.isButton()) {
         // Only replace the private confirmation, never the public panel.
         check(i.message?.flags.has(MessageFlags.Ephemeral) && i.message.author.id === i.client.user.id,
@@ -79,7 +122,7 @@ function attendanceListener(db, options) {
       }
       await i.deferReply(privateReply);
       if (i.isChatInputCommand()) {
-        await edit(await command(i));
+        await edit(await withReminderChoice(db, i, await command(i)));
         return;
       }
       const received = i.createdAt;

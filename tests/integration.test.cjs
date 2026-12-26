@@ -25,6 +25,7 @@ test.before(async () => {
   const sql = readFileSync("prisma/migrations/202612190001_init/migration.sql", "utf8");
   await keeper.executeMultiple(sql);
   await keeper.executeMultiple(readFileSync("prisma/migrations/202612260001_attendance/migration.sql", "utf8"));
+  await keeper.executeMultiple(readFileSync("prisma/migrations/202612260002_reminder_preference/migration.sql", "utf8"));
 });
 test.after(() => keeper?.close());
 
@@ -633,23 +634,32 @@ async function yearSetup(t) {
   return { ...ctx, sent, warnings, move, subscribe, tasks };
 }
 
-test("Reminders default off and can only be changed by the authenticated organizer for this server", async (t) => {
+test("Reminders default on but require a choice by this server's authenticated organizer", async (t) => {
   const { enable, member, subscribe, write, read, db } = await yearSetup(t);
   assert.equal((await subscribe(true)).status, 403);
   await enable();
-  assert.equal((await (await read()).json()).reminder, false);
+  const defaults = await (await read()).json();
+  assert.equal(defaults.reminder, true);
+  assert.equal(defaults.reminderSaved, false);
+  assert.equal(await db.attendanceReminder.count(), 0);
   assert.equal((await write({ kind: "reminder", enabled: true, userId: other })).status, 400);
   assert.equal((await subscribe("true")).status, 400);
   assert.equal((await (await subscribe(true)).json()).reminder, true);
-  assert.equal((await (await read()).json()).reminder, true);
+  const accepted = await (await read()).json();
+  assert.equal(accepted.reminder, true);
+  assert.equal(accepted.reminderSaved, true);
   assert.deepEqual(await db.attendanceReminder.findMany(), [
-    { guildId, userId: actor, lastSentDay: null },
+    { guildId, userId: actor, lastSentDay: null, enabled: true },
   ]);
   await settings(db, other);
   await db.attendanceReminder.create({ data: { guildId: other, userId: actor } });
   assert.equal((await (await subscribe(false)).json()).reminder, false);
-  assert.deepEqual(await db.attendanceReminder.findMany(), [
-    { guildId: other, userId: actor, lastSentDay: null },
+  const declined = await (await read()).json();
+  assert.equal(declined.reminderSaved, true);
+  assert.equal(declined.reminder, false);
+  assert.deepEqual(await db.attendanceReminder.findMany({ orderBy: { guildId: "asc" } }), [
+    { guildId, userId: actor, lastSentDay: null, enabled: false },
+    { guildId: other, userId: actor, lastSentDay: null, enabled: true },
   ]);
   member.roles.cache.clear();
   assert.equal((await subscribe(true)).status, 403);
@@ -710,7 +720,7 @@ test("Same-day recovery respects role revocation, opt-outs and missed days", asy
   move("2028-03-31T09:00:00Z");
   const fetch = guild.members.fetch;
   guild.members.fetch = async (options) => {
-    await db.attendanceReminder.deleteMany({ where: { guildId, userId: actor } });
+    await db.attendanceReminder.updateMany({ where: { guildId, userId: actor }, data: {enabled:false} });
     return fetch(options);
   };
   await tasks().tick();
@@ -849,4 +859,27 @@ test("The scheduler aligns to the next minute, runs once and stops cleanly", asy
   t.mock.timers.tick(60000);
   await settle();
   assert.equal(calls.length, 1);
+});
+
+test("An unsaved default never sends a DM and an explicit off persists through the next year", async (t) => {
+  const { enable, subscribe, move, sent, tasks, db, read } = await yearSetup(t);
+  await enable();
+  assert.equal((await (await read()).json()).reminder, true);
+  move("2027-03-25T09:00:00Z");
+  await tasks().tick();
+  assert.equal(sent.length, 0);
+  assert.equal(await db.attendanceReminder.count(), 0);
+  assert.equal((await subscribe(false)).status, 200);
+  move("2027-03-31T09:00:00Z");
+  await tasks().tick();
+  move("2028-03-25T09:00:00Z");
+  await tasks().tick();
+  assert.equal(sent.length, 0);
+  assert.equal((await (await read()).json()).reminder, false);
+  assert.equal((await subscribe(true)).status, 200);
+  await tasks().tick();
+  assert.equal(sent.length, 0);
+  move("2028-03-31T09:00:00Z");
+  await tasks().tick();
+  assert.equal(sent.length, 1);
 });
