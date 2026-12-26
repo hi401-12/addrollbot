@@ -1,6 +1,7 @@
 const { Routes, PermissionFlagsBits: P, ChannelType } = require("discord.js");
 const { menu, isPanel } = require("../utils/createRoleMenu");
 const { check, lock, canPost, safeRole } = require("./common");
+const { eligibleOrganizer } = require("./attendanceAdmin");
 const { record, settings } = require("./db");
 
 async function authorize(client, guildId, actor) {
@@ -23,10 +24,11 @@ async function authorize(client, guildId, actor) {
 async function overview(db, { guild, data, member }) {
   const config = await settings(db, guild.id);
   const where = { guildId: guild.id };
-  const [panels, history, roles] = await Promise.all([
+  const [panels, history, roles, organizers] = await Promise.all([
     db.panel.findMany({ where, orderBy: { channelId: "asc" } }),
     db.history.findMany({ where, orderBy: { id: "desc" }, take: 50 }),
     db.gradeRole.findMany({ where }),
+    db.attendanceOrganizer.findMany({ where, select: { roleId: true } }),
   ]);
   const me = guild.members.me;
   const channels = guild.channels.cache
@@ -37,11 +39,18 @@ async function overview(db, { guild, data, member }) {
       name: c.name,
       canPost: Boolean(me && canPost(c, me) && c.permissionsFor(member)?.has(P.SendMessages)),
     }));
-  const byId = new Set(roles.map((r) => r.roleId));
+  const byId = new Set([...roles, ...organizers].map((r) => r.roleId));
+  const grades = new Set(roles.map((r) => r.roleId));
+  const selected = new Set(organizers.map((r) => r.roleId));
+  const organizerRoles = data.roles
+    .filter((r) => eligibleOrganizer(r, guild.id, grades))
+    .map((r) => ({ id: r.id, name: r.name, selected: selected.has(r.id) }));
   return {
     id: guild.id,
     name: guild.name,
     config,
+    organizerRoles,
+    canViewAttendance: organizerRoles.some((r) => r.selected && member.roles.cache.has(r.id)),
     channels,
     history,
     panels: panels.map((p) => ({ ...p, design: JSON.parse(p.design) })),
@@ -65,11 +74,27 @@ function mayApprove(guild, member, role) {
   );
 }
 
-async function mutate(db, { guild, actor, member }, op) {
+async function mutate(db, { guild, actor, member, data }, op) {
   const guildId = guild.id;
   return lock(guildId, async () => {
     await settings(db, guildId);
     const log = (action) => record(db, guildId, actor, action);
+    if (op.kind === "organizers") {
+      const grades = await db.gradeRole.findMany({ where: { guildId }, select: { roleId: true } });
+      const excluded = new Set(grades.map((r) => r.roleId));
+      const valid = new Set(data.roles.filter((r) => eligibleOrganizer(r, guildId, excluded)).map((r) => r.id));
+      check(op.roleIds.every((id) => valid.has(id)), "主催者に指定できないロールが含まれています。");
+      await db.$transaction(async (tx) => {
+        await tx.attendanceOrganizer.deleteMany({ where: { guildId } });
+        if (op.roleIds.length) {
+          await tx.attendanceOrganizer.createMany({
+            data: op.roleIds.map((roleId) => ({ guildId, roleId })),
+          });
+        }
+        await record(tx, guildId, actor, "出席管理の主催者ロールを更新");
+      });
+      return;
+    }
     if (op.kind === "command" || op.kind === "enabled") {
       const key = op.kind === "enabled" ? "enabled" : op.name;
       await db.$transaction(async (tx) => {
@@ -90,6 +115,10 @@ async function mutate(db, { guild, actor, member }, op) {
         safeRole(role) && mayApprove(guild, member, role),
         "権限のない、Bot より下の学年ロールだけを登録できます。",
       );
+      const organizer = await db.attendanceOrganizer.findUnique({
+        where: { guildId_roleId: { guildId, roleId: role.id } },
+      });
+      check(!organizer, "主催者ロールを学年ロールに登録することはできません。", 403);
       const grade = role.name.slice(0, 3);
       const existing = await db.gradeRole.findUnique({ where: { guildId_grade: { guildId, grade } } });
       check(!existing || !guild.roles.cache.has(existing.roleId), "この回生は登録済みです。", 409);

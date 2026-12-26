@@ -1,6 +1,6 @@
 require("dotenv").config({ quiet: true });
 const { REST, Routes } = require("discord.js");
-const { commands } = require("../bot/commands");
+const { commandDefinitions } = require("../bot/register");
 async function register() {
   const target = process.argv[2];
   const global = target === "--global";
@@ -10,9 +10,9 @@ async function register() {
   const route = global
     ? Routes.applicationCommands(app.id)
     : Routes.applicationGuildCommands(app.id, target);
-  for (const [name, description] of Object.entries(commands)) {
-    await api.post(route, { body: { name, description, ...(global ? { contexts: [0] } : {}) } });
-    console.log("Registered /" + name);
+  for (const definition of commandDefinitions()) {
+    await api.post(route, { body: { ...definition, ...(global ? { contexts: [0], integration_types: [0] } : {}) } });
+    console.log("Registered /" + definition.name);
   }
 }
 register().catch((e) => {

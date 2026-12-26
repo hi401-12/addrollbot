@@ -3,6 +3,7 @@ const { Client, GatewayIntentBits, Events } = require("discord.js");
 const { api } = require("./bot/api");
 const { openDb } = require("./bot/db");
 const { listener } = require("./events/interactionCreate");
+const { createYearTasks } = require("./bot/attendanceYear");
 const { ensureGlobalCommands } = require("./bot/register");
 
 async function main() {
@@ -14,8 +15,12 @@ async function main() {
     intents: [GatewayIntentBits.Guilds],
     allowedMentions: { parse: [] },
   });
+  const yearTasks = createYearTasks(db, client);
+  yearTasks.start();
   client.once(Events.ClientReady, async (ready) => {
     console.log("Bot connected");
+    // Login may finish within the last minute of a reminder day.
+    void yearTasks.tick().catch(() => console.warn("年度末の起動時チェックに失敗しました。"));
     // Local development keeps using the explicit, server-scoped registration script.
     if (!process.env.RAILWAY_SERVICE_ID) return;
     try {
@@ -33,6 +38,7 @@ async function main() {
     process.exit(1);
   });
   async function stop() {
+    yearTasks.stop();
     server.close();
     await client.destroy();
     await db.$disconnect();
