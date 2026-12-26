@@ -23,6 +23,9 @@ const locked = "主催者に直接確認してください";
 const missing = "本日の出席コードは登録されていません";
 
 // Keep a separate in-memory database alive across Prisma reconnects, including on Windows.
+// Tests in this file run serially. Reset rows per case, but avoid repeatedly
+// creating and disposing native SQLite adapters during a Windows test run.
+const suiteDb = openDb(url);
 let keeper;
 test.before(async () => {
   keeper = createClient({ url });
@@ -31,15 +34,20 @@ test.before(async () => {
   await keeper.executeMultiple(migration("202612260002_reminder_preference"));
   await keeper.executeMultiple(migration("202612260003_attendance_nickname"));
 });
-test.after(() => keeper?.close());
+test.after(async () => {
+  try {
+    await suiteDb.$disconnect();
+  } finally {
+    keeper?.close();
+  }
+});
 
 async function fixture(t) {
   await keeper.executeMultiple([
     "AttendanceReminder", "AttendanceOrganizer", "AttendancePanel", "AttendanceAttempt",
     "AttendanceRecord", "AttendanceCode", "Guild",
   ].map((table) => 'DELETE FROM "' + table + '";').join("\n"));
-  const db = openDb(url);
-  t.after(() => db.$disconnect());
+  const db = suiteDb;
   let instant = new Date("2027-03-31T14:59:59.999Z");
   const options = { secret: randomBytes(32).toString("hex"), now: () => instant };
   const service = createAttendance(db, options);
@@ -188,12 +196,14 @@ test("Generated code, attempts, panel and attendance persist across Prisma recon
   await submit({ code: code === "123456" ? "111111" : "123456" });
   await db.$disconnect();
   const reopened = openDb(url);
-  t.after(() => reopened.$disconnect());
-  const service = createAttendance(reopened, options);
-  assert.equal((await reopened.attendancePanel.findFirst()).messageId, "m");
-  assert.equal((await reopened.attendanceAttempt.findFirst()).failures, 1);
-  assert.equal(await service.submit({ ...entry, code }), accepted);
-  await reopened.$disconnect();
+  try {
+    const service = createAttendance(reopened, options);
+    assert.equal((await reopened.attendancePanel.findFirst()).messageId, "m");
+    assert.equal((await reopened.attendanceAttempt.findFirst()).failures, 1);
+    assert.equal(await service.submit({ ...entry, code }), accepted);
+  } finally {
+    await reopened.$disconnect();
+  }
   assert.equal(await submit({ code }), duplicate);
 });
 

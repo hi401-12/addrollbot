@@ -19,6 +19,9 @@ const messageId = "100000000000000005";
 
 // テスト専用のメモリ DB。Prisma が接続を切り替えてもテーブルを維持する。
 const testUrl = "file::memory:?cache=shared";
+// Tests in this file run serially. Reset rows per case, but avoid repeatedly
+// creating and disposing native SQLite adapters during a Windows test run.
+const suiteDb = openDb(testUrl);
 let keeper;
 test.before(async () => {
   keeper = createClient({ url: testUrl });
@@ -28,7 +31,13 @@ test.before(async () => {
   await keeper.executeMultiple(readFileSync("prisma/migrations/202612260002_reminder_preference/migration.sql", "utf8"));
   await keeper.executeMultiple(readFileSync("prisma/migrations/202612260003_attendance_nickname/migration.sql", "utf8"));
 });
-test.after(() => keeper?.close());
+test.after(async () => {
+  try {
+    await suiteDb.$disconnect();
+  } finally {
+    keeper?.close();
+  }
+});
 
 async function database(t) {
   // このファイルのテストは順番に実行し、毎回テスト用の行だけを初期化する。
@@ -45,9 +54,7 @@ async function database(t) {
     DELETE FROM "Guild";
     DELETE FROM sqlite_sequence WHERE name = 'History';
   `);
-  const db = openDb(testUrl);
-  t.after(() => db.$disconnect());
-  return db;
+  return suiteDb;
 }
 function discord() {
   const me = { id: "100000000000000006", permissions: new PermissionsBitField(268435456n) };

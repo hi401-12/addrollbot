@@ -17,6 +17,9 @@ const me = { id: "555555555555555555", bot: true };
 const first = "666666666666666666";
 const second = "777777777777777777";
 const url = "file::memory:?cache=shared";
+// Tests in this file run serially. Reset rows per case, but avoid repeatedly
+// creating and disposing native SQLite adapters during a Windows test run.
+const suiteDb = openDb(url);
 let keeper;
 
 test.before(async () => {
@@ -25,15 +28,20 @@ test.before(async () => {
     await keeper.executeMultiple(readFileSync("prisma/migrations/" + name + "/migration.sql", "utf8"));
   }
 });
-test.after(() => keeper?.close());
+test.after(async () => {
+  try {
+    await suiteDb.$disconnect();
+  } finally {
+    keeper?.close();
+  }
+});
 
 async function setup(t) {
   await keeper.executeMultiple([
     "AttendanceReminder", "AttendanceCode", "AttendancePanel", "AttendanceOrganizer", "AttendanceRecord",
     "AttendanceAttempt", "GradeRole", "Guild", "History",
   ].map((name) => "DELETE FROM " + name + ";").join("\n"));
-  const db = openDb(url);
-  t.after(() => db.$disconnect());
+  const db = suiteDb;
   await settings(db, guildId);
   await db.attendanceOrganizer.create({ data: { guildId, roleId } });
   const roles = new Map([[roleId, { id: roleId, name: "主催者" }]]);
