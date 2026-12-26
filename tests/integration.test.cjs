@@ -24,12 +24,14 @@ test.before(async () => {
   keeper = createClient({ url: testUrl });
   const sql = readFileSync("prisma/migrations/202612190001_init/migration.sql", "utf8");
   await keeper.executeMultiple(sql);
+  await keeper.executeMultiple(readFileSync("prisma/migrations/202612260001_attendance/migration.sql", "utf8"));
 });
 test.after(() => keeper?.close());
 
 async function database(t) {
   // このファイルのテストは順番に実行し、毎回テスト用の行だけを初期化する。
   await keeper.executeMultiple(`
+    DELETE FROM "AttendanceOrganizer";
     DELETE FROM "Panel";
     DELETE FROM "GradeRole";
     DELETE FROM "History";
@@ -156,6 +158,21 @@ test("Panel ownership, validation, duplicate prevention, editing, deletion and i
   assert.equal(await db.panel.count(), 0);
   assert.equal((await edit({ ...create, kind: "import", messageId })).status, 200);
 });
+test("Renaming a configured organizer role cannot make it self-assignable", async (t) => {
+  const { db, guild, data, edit, send } = await setup(t);
+  guild.ownerId = actor;
+  data.owner_id = actor;
+  const role = { id: other, name: "123回生", editable: true, permissions: { bitfield: 0n } };
+  guild.roles.cache.set(other, role);
+  guild.roles.fetch = async () => role;
+  await settings(db, guildId);
+  await db.attendanceOrganizer.create({ data: { guildId, roleId: other } });
+  const view = await (await send({ kind: "view", guildId })).json();
+  assert.deepEqual(view.guild.candidates, []);
+  assert.equal((await edit({ kind: "approve", roleId: other })).status, 403);
+  assert.equal(await db.gradeRole.count(), 0);
+});
+
 test("Only registered, safe grade roles are assigned or removed", async (t) => {
   const db = await database(t);
   const { member, guild } = discord();

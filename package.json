@@ -8,7 +8,7 @@
     "dev": "npm --prefix dashboard run dev",
     "build:web": "npm --prefix dashboard run build",
     "typecheck": "npm --prefix dashboard run typecheck",
-    "test": "node --test tests/environment.test.cjs tests/integration.test.cjs tests/attendance.test.cjs",
+    "test": "node --test tests/environment.test.cjs tests/integration.test.cjs tests/attendance.test.cjs tests/attendanceDiscord.test.cjs",
     "db:setup": "prisma generate && prisma migrate deploy",
     "bot": "node index.js",
     "register": "node scripts/register.js",

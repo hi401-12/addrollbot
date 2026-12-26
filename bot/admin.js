@@ -23,10 +23,11 @@ async function authorize(client, guildId, actor) {
 async function overview(db, { guild, data, member }) {
   const config = await settings(db, guild.id);
   const where = { guildId: guild.id };
-  const [panels, history, roles] = await Promise.all([
+  const [panels, history, roles, organizers] = await Promise.all([
     db.panel.findMany({ where, orderBy: { channelId: "asc" } }),
     db.history.findMany({ where, orderBy: { id: "desc" }, take: 50 }),
     db.gradeRole.findMany({ where }),
+    db.attendanceOrganizer.findMany({ where, select: { roleId: true } }),
   ]);
   const me = guild.members.me;
   const channels = guild.channels.cache
@@ -37,7 +38,7 @@ async function overview(db, { guild, data, member }) {
       name: c.name,
       canPost: Boolean(me && canPost(c, me) && c.permissionsFor(member)?.has(P.SendMessages)),
     }));
-  const byId = new Set(roles.map((r) => r.roleId));
+  const byId = new Set([...roles, ...organizers].map((r) => r.roleId));
   return {
     id: guild.id,
     name: guild.name,
@@ -90,6 +91,10 @@ async function mutate(db, { guild, actor, member }, op) {
         safeRole(role) && mayApprove(guild, member, role),
         "権限のない、Bot より下の学年ロールだけを登録できます。",
       );
+      const organizer = await db.attendanceOrganizer.findUnique({
+        where: { guildId_roleId: { guildId, roleId: role.id } },
+      });
+      check(!organizer, "主催者ロールを学年ロールに登録することはできません。", 403);
       const grade = role.name.slice(0, 3);
       const existing = await db.gradeRole.findUnique({ where: { guildId_grade: { guildId, grade } } });
       check(!existing || !guild.roles.cache.has(existing.roleId), "この回生は登録済みです。", 409);

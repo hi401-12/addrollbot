@@ -25,6 +25,12 @@ function validateIds(guildId, userId) {
   check(id.safeParse(guildId).success && id.safeParse(userId).success, "サーバーまたはユーザーが不正です。");
 }
 
+async function checkPanel(db, guildId, { channelId, messageId }) {
+  const current = await db.attendancePanel.findUnique({ where: { guildId } });
+  check(current && current.channelId === channelId && current.messageId === messageId,
+    "このパネルは無効です。現在の出席パネルからやり直してください。");
+}
+
 // Internal service. Callers must verify the organizer for setCode/unlock and
 // obtain guild and user IDs from the Discord interaction, never from form fields.
 function createAttendance(db, { secret = process.env.INTERNAL_API_SECRET, now = () => new Date() } = {}) {
@@ -65,7 +71,7 @@ function createAttendance(db, { secret = process.env.INTERNAL_API_SECRET, now = 
     return count > 0;
   }
 
-  async function submit({ guildId, userId, discordName, studentNumber, code }) {
+  async function submit({ guildId, userId, discordName, studentNumber, code, panel }) {
     validateIds(guildId, userId);
     // Capture a single instant at submission, even if DB operations cross midnight.
     const { day, timestamp } = japanTime(now());
@@ -79,6 +85,8 @@ function createAttendance(db, { secret = process.env.INTERNAL_API_SECRET, now = 
 
     try {
       return await db.$transaction(async (tx) => {
+        // A form can stay open while an organizer replaces the panel.
+        if (panel) await checkPanel(tx, guildId, panel);
         const active = await tx.attendanceCode.findUnique({ where: { guildId_day: scope } });
         if (!active) return messages.noCode;
         if (await tx.attendanceRecord.findUnique({ where: byUser })) return messages.duplicateUser;
@@ -113,4 +121,4 @@ function createAttendance(db, { secret = process.env.INTERNAL_API_SECRET, now = 
 
   return { setCode, unlock, submit };
 }
-module.exports = { createAttendance, normalizeDigits };
+module.exports = { createAttendance, normalizeDigits, checkPanel };
