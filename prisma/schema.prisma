@@ -7,13 +7,19 @@ datasource db {
 }
 
 model Guild {
-  id         String      @id
-  enabled    Boolean     @default(true)
-  ping       Boolean     @default(true)
-  help       Boolean     @default(true)
-  serverinfo Boolean     @default(true)
-  panels     Panel[]
-  roles      GradeRole[]
+  id                   String                @id
+  enabled              Boolean               @default(true)
+  ping                 Boolean               @default(true)
+  help                 Boolean               @default(true)
+  serverinfo           Boolean               @default(true)
+  panels               Panel[]
+  roles                GradeRole[]
+  attendanceOrganizers AttendanceOrganizer[]
+  attendancePanel      AttendancePanel?
+  attendanceCodes      AttendanceCode[]
+  attendanceRecords    AttendanceRecord[]
+  attendanceAttempts   AttendanceAttempt[]
+  attendanceReminders  AttendanceReminder[]
 }
 
 model Panel {
@@ -43,4 +49,71 @@ model History {
   createdAt DateTime @default(now())
 
   @@index([guildId, id])
+}
+
+// One row per selected role. Keep authorization separate from grade roles.
+model AttendanceOrganizer {
+  guildId String
+  roleId  String
+  guild   Guild  @relation(fields: [guildId], references: [id], onDelete: Restrict)
+
+  @@id([guildId, roleId])
+}
+
+model AttendancePanel {
+  guildId   String @id
+  channelId String
+  messageId String @unique
+  guild     Guild  @relation(fields: [guildId], references: [id], onDelete: Restrict)
+}
+
+// day = YYYY-MM-DD in Asia/Tokyo. registeredAt is ISO 8601 with +09:00.
+model AttendanceCode {
+  guildId      String
+  day          String
+  codeMac      String
+  registeredBy String
+  registeredAt String
+  guild        Guild  @relation(fields: [guildId], references: [id], onDelete: Restrict)
+
+  @@id([guildId, day])
+  @@index([day])
+}
+
+model AttendanceRecord {
+  id            Int     @id @default(autoincrement())
+  guildId       String
+  day           String
+  userId        String?
+  discordName   String?
+  studentNumber String
+  registeredAt  String
+  method        String
+  guild         Guild   @relation(fields: [guildId], references: [id], onDelete: Restrict)
+
+  // SQLite allows multiple NULL user IDs for manual entries.
+  @@unique([guildId, day, userId])
+  @@unique([guildId, day, studentNumber])
+  @@index([day])
+}
+
+model AttendanceAttempt {
+  guildId  String
+  day      String
+  userId   String
+  failures Int
+  guild    Guild  @relation(fields: [guildId], references: [id], onDelete: Restrict)
+
+  @@id([guildId, day, userId])
+  @@index([day])
+}
+
+// Only opted-in organizers have a row. Do not reset preferences each April.
+model AttendanceReminder {
+  guildId     String
+  userId      String
+  lastSentDay String?
+  guild       Guild   @relation(fields: [guildId], references: [id], onDelete: Restrict)
+
+  @@id([guildId, userId])
 }
